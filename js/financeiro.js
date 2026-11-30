@@ -5,8 +5,9 @@
    Os números saem dos recibos guardados em cada documento (botão "Baixar recibo" do gerador,
    com "Guardar no documento" marcado). Quem lê os recibos é o js/orcamento.js
    (recibosDoDoc, recibosPorLer, buscarRecibosQueFaltam); aqui só se desenha.
-   O painel (js/painel.js) chama window.painelAbas.financeiro.desenhar(docs, { mes, dono })
-   quando a aba abre e quando os dados chegam.
+   O painel (js/painel.js) chama window.painelAbas.financeiro.desenhar(docs, { mes, dono, secao, carregado })
+   quando a aba abre e quando os dados chegam, e resumo(docs, { mes, dono }) para o texto embaixo da saudação.
+   docs já vem filtrado pelo "Feito por" e sem os documentos desativados.
    ========================================================= */
 (() => {
   const EDDFIN = "https://eddfin.com.br";
@@ -16,14 +17,16 @@
   let listaTentada = null;
   let tentou = "";
   let progresso = "";
-  let ultimo = null; // { docs, mes } do último desenho (para "Mostrar todos")
+  let ultimo = null; // { docs, opcoes } do último desenho (para "Mostrar todos")
 
-  const secao = () => document.querySelector('[data-painel-aba="financeiro"]');
+  const secao = (opcoes) => (opcoes && opcoes.secao) || document.querySelector('[data-painel-aba="financeiro"]');
+  const mesValido = (mes) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(mes || "") ? mes : mesHoje());
   const ehAdm = () => { const b = document.querySelector("#abrir-acessos"); return !!b && !b.hidden; };
   const doisDigitos = (n) => String(n).padStart(2, "0");
   const mesHoje = () => hoje().slice(0, 7);
   // "Novembro" no ano de hoje; "Novembro de 2025" em outro ano
   const rotuloMes = (mes) => (mes.slice(0, 4) === mesHoje().slice(0, 4) ? nomeMes(mes).replace(/ de \d{4}$/, "") : nomeMes(mes));
+  const mesMinusculo = (mes) => rotuloMes(mes).replace(/^./, (c) => c.toLowerCase());
   const dataDoc = (o) => o.data || String(o.atualizado || "").slice(0, 10);
 
   function criar(tag, classe, texto) {
@@ -153,7 +156,7 @@
       b.type = "button";
       b.addEventListener("click", () => {
         if (aberta) abertas.delete(chave); else abertas.add(chave);
-        if (ultimo) desenhar(ultimo.docs, { mes: ultimo.mes });
+        if (ultimo) desenhar(ultimo.docs, ultimo.opcoes);
       });
       li.appendChild(b);
       partes.push(li);
@@ -161,14 +164,14 @@
     ul.replaceChildren(...partes);
   }
 
-  function desenhar(docs, { mes } = {}) {
-    const s = secao();
+  function desenhar(docs, opcoes = {}) {
+    const s = secao(opcoes);
     if (!s) return;
     montar(s);
-    mes = /^\d{4}-\d{2}$/.test(mes || "") ? mes : mesHoje();
-    ultimo = { docs, mes };
+    const mes = mesValido(opcoes.mes);
+    ultimo = { docs, opcoes };
     document.getElementById("fin-eddfin").hidden = !ehAdm();
-    por("fin-recibos-titulo", `Recibos de ${rotuloMes(mes).replace(/^./, (c) => c.toLowerCase())}`);
+    por("fin-recibos-titulo", `Recibos de ${mesMinusculo(mes)}`);
     por("fin-rec-mes", rotuloMes(mes));
     por("fin-falta-quando", "Hoje");
     por("fin-ano", mes.slice(0, 4));
@@ -194,7 +197,7 @@
       [NOME_PARTE[r.parte], dataBR(r.data), r.forma, r.numero].filter(Boolean).join(" · "),
     ], reais.format(r.valor))), lendo
       ? "Lendo os recibos..."
-      : `Nenhum recibo guardado em ${rotuloMes(mes).replace(/^./, (c) => c.toLowerCase())}.`);
+      : `Nenhum recibo guardado em ${mesMinusculo(mes)}.`);
 
     preencher(ulFalta, "falta", n.aReceber.map(({ o, recebido, falta }) => () => {
       const status = criar("span", "status-tag", !o.status || o.status === "Orçamento" ? "Em aberto" : o.status);
@@ -203,6 +206,20 @@
       return linha(o, [`Recebido ${reais.format(recebido)} de ${reais.format(o.total || 0)} · falta `, criar("strong", "", reais.format(falta)), " ", status],
         reais.format(falta), "fin__falta");
     }), lendo ? "Lendo os recibos..." : "Nenhum pedido com saldo a receber.");
+  }
+
+  // Texto embaixo da saudação do painel quando a aba Financeiro está aberta
+  function resumo(docs, opcoes = {}) {
+    if (!salvosCarregados) return "";
+    const mes = mesValido(opcoes.mes);
+    carregar();
+    if (lendo) return "Lendo os recibos dos documentos...";
+    const n = numeros(docs, mes);
+    const atual = mes === mesHoje();
+    const falta = n.aReceber.length ? reais.format(n.somaFalta) : "";
+    if (!n.doMes.length) return `Nenhum recibo guardado em ${mesMinusculo(mes)}${atual ? " ainda" : ""}.${falta ? ` A receber hoje: ${falta}.` : ""}`;
+    if (atual) return `Em ${mesMinusculo(mes)}, até agora: ${reais.format(n.somaMes)} recebidos${falta ? ` e ${falta} a receber` : ""}.`;
+    return `Em ${mesMinusculo(mes)}: ${reais.format(n.somaMes)} recebidos.${falta ? ` A receber hoje: ${falta}.` : ""}`;
   }
 
   /* ---------- Leitura dos recibos (só dos documentos que mudaram) ---------- */
@@ -237,5 +254,5 @@
   }
 
   window.painelAbas = window.painelAbas || {};
-  window.painelAbas.financeiro = { desenhar };
+  window.painelAbas.financeiro = { titulo: "Financeiro", desenhar, resumo };
 })();

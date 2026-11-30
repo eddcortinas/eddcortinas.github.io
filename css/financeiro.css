@@ -19,22 +19,21 @@
 .recibo__guardar { flex-direction: row; align-items: center; gap: 8px; margin: 0 auto 0 0; font-weight: 500; font-size: .85rem; }
 .recibo__guardar input { width: 18px; height: 18px; padding: 0; flex: none; accent-color: var(--azul); }
 
-/* ---------- Aba Financeiro do painel ---------- */
-/* Fundo escuro o bastante para o texto branco ler bem */
-.fin__kpi--recebido { background: linear-gradient(135deg, #0a8a5f, #05603f); }
-.fin__kpi--areceber { background: linear-gradient(135deg, #c4500f, #9a3806); }
-.fin__kpi--ano { background: linear-gradient(135deg, #1c3a8f, #0B1D54); }
-.fin__estado { margin: -4px 0 12px; font-weight: 600; color: var(--azul); }
+/* ---------- Aba Financeiro do painel (cartões e listas do painel novo) ---------- */
+/* Dinheiro que entrou em verde e o que falta em laranja; o ano fica no azul dos outros cartões */
+.fin__kpi--recebido .kpi__valor { color: var(--verde, #1f6b33); }
+.fin__kpi--areceber .kpi__valor { color: var(--laranja-texto, #A84F0C); }
+.fin .fin__estado { margin: -4px 0 12px; font-weight: 600; color: var(--azul); }
 .fin--lendo .fin__kpis, .fin--lendo .fin__cartao { opacity: .6; transition: opacity .2s; }
 .fin__cartao .cartao__topo { flex-wrap: wrap; }
 .fin__eddfin { white-space: nowrap; }
 .fin__eddfin::after { content: " \2197"; text-decoration: none; display: inline-block; margin-left: 2px; }
 .fin__lista small .status-tag { margin-left: 2px; vertical-align: 1px; }
 .fin__lista small strong { color: var(--grafite); }
-.docs__valor.fin__falta { color: #9a3806; }
+.docs__valor.fin__falta { color: var(--laranja-texto, #9a3806); }
 .docs li.fin__mais { display: block; padding: 10px 0 2px; }
 .fin__lista .docs__abrir { justify-self: end; }
-.fin__dica { margin: 4px 0 0; }
+.fin .fin__dica { margin: 4px 0 0; }
 @media (max-width: 760px) {
   .recibo__lista li { grid-template-columns: minmax(0, 1fr) auto; }
   .recibo__tirar { grid-column: 2; justify-self: end; }
