@@ -1916,7 +1916,7 @@ async function buscarDatasQueFaltam(lista) {
    aparelho enquanto o documento não muda. Antes de 30/11/2026 o gerador não guardava recibos,
    então documentos que não mudaram desde então nem precisam ser abertos. */
 const INICIO_RECIBOS = "2026-11-30";
-let recibosLidos = null; // { id: { a: "alterado em" do documento quando foi lido, r: [recibos] } }
+let recibosLidos = null; // { id: { a: "alterado em" do documento quando foi lido, r: [recibos], t: telefone, p: previsão, d: data } }
 const chaveRecibosLidos = () => `edd-orcamento-recibos-${usuarioAtual || "anonimo"}`;
 function lerRecibosLidos() {
   if (!recibosLidos) {
@@ -1930,15 +1930,32 @@ function guardarRecibosLidos({ podar = false } = {}) {
   if (podar && salvosCarregados) Object.keys(recibosLidos).forEach((id) => { if (!resumoPorId.has(id)) delete recibosLidos[id]; });
   try { localStorage.setItem(chaveRecibosLidos(), JSON.stringify(recibosLidos)); } catch (e) {}
 }
+// Junto com os recibos: telefone (só os números), previsão de entrega e data do documento,
+// que vão no "Enviar ao EddFinança" (js/financeiro.js) e a lista do servidor não traz
+const ehDataIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+const extrasDosCampos = (c = {}) => ({
+  t: String(c.telefone || "").replace(/\D/g, "").slice(0, 13),
+  p: ehDataIso(c.previsao) ? c.previsao : "",
+  d: ehDataIso(c.data) ? c.data : "",
+});
 function anotarRecibos(o, dados) {
-  lerRecibosLidos()[o.id] = { a: o.atualizado || "", r: lerRecibos(dados && dados.campos) };
+  const campos = (dados && dados.campos) || {};
+  lerRecibosLidos()[o.id] = { a: o.atualizado || "", r: lerRecibos(campos), ...extrasDosCampos(campos) };
 }
 // Acabou de salvar o que está na tela: o painel já mostra os recibos novos, sem abrir o documento de novo
 function anotarRecibosSalvos(id, lista) {
   const o = resumoPorId.get(id);
   if (o) o.atualizado = new Date().toISOString();
-  lerRecibosLidos()[id] = { a: o ? o.atualizado : "", r: lista };
+  lerRecibosLidos()[id] = {
+    a: o ? o.atualizado : "", r: lista,
+    ...extrasDosCampos({ telefone: form.telefone.value, previsao: form.previsao.value, data: form.data.value }),
+  };
   guardarRecibosLidos();
+}
+// Telefone, previsão de entrega e data já conhecidos de um documento da lista ("" no que não se sabe)
+function extrasDoDoc(o) {
+  const g = lerRecibosLidos()[o.id] || {};
+  return { telefone: g.t || "", previsao: g.p || "", data: o.data || g.d || "" };
 }
 const recibosPorLer = (o) => !o.arquivado && String(o.atualizado || "") >= INICIO_RECIBOS &&
   !((lerRecibosLidos()[o.id] || {}).a === o.atualizado);
@@ -2118,6 +2135,35 @@ async function abrirSalvo(id, totalSalvo) {
   }
   window.scrollTo({ top: 0 });
 }
+/* Link #doc=<id>: abre um documento salvo já no recibo do que falta.
+   É o botão "Quitar no gerador" do EddFinança (Quem me deve). */
+const lerDocDoLink = () => (location.hash.match(/^#doc=([A-Za-z0-9_-]{1,40})$/) || [])[1] || "";
+async function abrirDocDoLink() {
+  const id = lerDocDoLink();
+  if (!id) return;
+  history.replaceState(null, "", location.pathname);
+  const salvo = resumoPorId.get(id);
+  await abrirSalvo(id, salvo && salvo.total);
+  if (form.idServidor.value !== id) return; // não abriu: o aviso do erro já está na tela
+  const total = centavos(totais().total), recebido = somaRecibos(recibosDaTela());
+  const doc = `${form.tipo.value} nº ${form.numero.value}`;
+  // Total diferente do salvo: fica o aviso de conferir os valores (do abrirSalvo), que vale mais
+  const conferir = salvo && salvo.total && Math.abs(total - salvo.total) > 0.01;
+  if (total && recebido >= total - 0.005) {
+    if (!conferir) aviso(`${doc} já está pago por completo. Para o EddFinança ficar igual, use "Enviar ao EddFinança" na aba Financeiro do painel.`);
+  } else {
+    // Recibo do que falta, com valor, número, data e "referente a" automáticos
+    form.reciboParte.value = recebido > 0 ? "restante" : "total";
+    ["reciboValor", "reciboNumero", "reciboData", "reciboRef"].forEach((n) => { form[n].value = ""; });
+    atualizar();
+    if (!conferir) {
+      aviso(`${doc} aberto pelo EddFinança, já com o recibo de ${reais.format(dadosRecibo().valor)}. ` +
+        `Toque em "Baixar recibo" e depois em "Enviar ao EddFinança", na aba Financeiro do painel.`);
+    }
+  }
+  document.querySelector("#bloco-recibo").scrollIntoView({ block: "start" });
+}
+window.addEventListener("hashchange", () => { if (iniciado && lerDocDoLink()) abrirDocDoLink(); });
 // Copia um orçamento salvo para um novo, com o próximo número e a data de hoje. O original não muda
 async function copiarSalvo(id) {
   const r = await api("GET", `/orcamentos/${id}`).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
@@ -2170,8 +2216,9 @@ async function iniciar() {
   if (!form.consideracoes.value) form.consideracoes.value = CONSIDERACOES_PADRAO;
   if (!form.data.value) form.data.value = hoje();
   atualizar();
-  // Primeiro sobem os rascunhos antigos (a numeração acompanha), depois vem a sugestão do próximo nº
-  importarRascunhos().then(sugerirNumero).then(carregarClientes);
+  // Primeiro sobem os rascunhos antigos (a numeração acompanha), depois vem a sugestão do próximo nº.
+  // Link #doc= (do EddFinança): o documento abre depois disso, para a sugestão não mexer nele
+  importarRascunhos().then(sugerirNumero).then(abrirDocDoLink).then(carregarClientes);
 }
 
 // Já entrou antes neste aparelho? Confirma com o servidor (vale bloqueio na hora)
