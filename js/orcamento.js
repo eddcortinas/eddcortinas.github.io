@@ -16,6 +16,17 @@ const EMPRESA = {
   logo: "img/logo-edd-cortinas-sem-sombra.png",
 };
 
+/* Bandô opcional, como a guia da rolô, mas em todas as cortinas e persianas (grupos abaixo;
+   não entra no toldo nem nos itens de valor fixo). Preço por metro linear contando só a
+   largura da peça: largura x preço do metro, por peça. Um tipo por item.
+   Valores = os da Eclipse Cortinas (71,00 / 119,20 / 170,00) com 10% a menos (÷ 1,10). */
+const BANDOS = [
+  { id: "pvc",     nome: "PVC",     texto: "bandô PVC",     preco: 64.55 },
+  { id: "boleado", nome: "Boleado", texto: "bandô boleado", preco: 108.36 },
+  { id: "box",     nome: "Box",     texto: "bandô box",     preco: 154.55 },
+];
+const GRUPOS_COM_BANDO = ["Cortinas", "Persianas"];
+
 const CONSIDERACOES_PADRAO = [
   "Por ser material confeccionado sob medida, não é possível cancelar ou modificar o pedido após a autorização, pois a fabricação é iniciada logo em seguida.",
   "Prazo de garantia de cortinas manuais referente a defeitos de fabricação e instalação: 12 meses.",
@@ -181,6 +192,9 @@ function adicionaisDe(m, dados) {
   const ids = String(dados.adicionais || "").split(",").filter(Boolean);
   return ((m && m.tabela && m.tabela.adicionais) || []).filter((a) => ids.includes(a.id));
 }
+// Bandô do item: só nos modelos de cortina e persiana; null se não tiver
+const temBando = (m) => !!(m && !m.fixo && GRUPOS_COM_BANDO.includes(m.grupo));
+const bandoDe = (m, dados) => (temBando(m) && BANDOS.find((b) => b.id === dados.bando)) || null;
 // Franzimento da cortina de tecido: o escolhido no item (linhos: 2,00 a 4,00) ou o padrão da linha
 // (3,00 nos linhos, 2,50 no Acortinado BK). Guardado como texto "3,30".
 function franzimentoUsado(m, dados) {
@@ -280,13 +294,17 @@ function calcularItem(dados) {
   const cobrada = minimo ? areaMinima : real;
   // Guia opcional (rolô): (altura x 2 + largura) x valor do metro da guia, por peça
   const valorGuia = m.guia && dados.guia ? (altura * 2 + largura) * m.guia : 0;
-  const total = cobrada * preco * qtd + (m.acessorios || 0) * qtd + valorGuia * qtd + fixosPeca * qtd;
+  // Bandô opcional (cortinas e persianas): largura x valor do metro do bandô, por peça
+  const bando = bandoDe(m, dados);
+  const valorBando = bando ? largura * bando.preco : 0;
+  const total = cobrada * preco * qtd + (m.acessorios || 0) * qtd + valorGuia * qtd + valorBando * qtd + fixosPeca * qtd;
 
   const partes = [`${numero.format(cobrada)} ${un} x ${reais.format(preco)}`];
   if (pct && !manual) partes.push(`(${reais.format(tabelado)} + ${adicionais.filter((a) => a.pct).map((a) => `${a.pct}% ${a.pdf.toLowerCase()}`).join(" + ")})`);
   adicionais.filter((a) => a.valor).forEach((a) => partes.push(`+ ${a.pdf.toLowerCase()} ${reais.format(a.valor)}`));
   if (m.acessorios) partes.push(`+ ${m.acessoriosNome || "acessórios"} ${reais.format(m.acessorios)}`);
   if (valorGuia) partes.push(`+ guia ${reais.format(valorGuia)}`);
+  if (valorBando) partes.push(`+ ${bando.texto} ${reais.format(valorBando)} (${numero.format(largura)} m x ${reais.format(bando.preco)})`);
   if (qtd > 1) partes.push(`x ${qtd} peças`);
   if (extra) partes.push(`(${extra})`);
   if (minimo) partes.push(`- área mínima (real ${numero.format(real)} ${un})`);
@@ -388,7 +406,27 @@ function adicionarItem(dados = {}) {
   caixaAdic.addEventListener("change", () => {
     campoAdic.value = [...caixaAdic.querySelectorAll("input:checked")].map((c) => c.value).join(",");
   });
-  // Campos conforme o modelo: guia só na rolô; item de valor fixo (avulso) não tem medidas
+  // Bandô: um botão para cada tipo; marcar um desmarca os outros (fica guardado no campo "bando")
+  const caixaBando = el.querySelector(".item__bando");
+  const campoBando = el.querySelector('[data-campo="bando"]');
+  caixaBando.append(...BANDOS.map((b) => {
+    const l = document.createElement("label");
+    l.className = "item__adicional";
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.value = b.id;
+    l.append(c, ` ${b.nome} (+ ${reais.format(b.preco)}/m)`);
+    return l;
+  }));
+  const marcarBando = (id) => {
+    const escolhido = BANDOS.some((b) => b.id === id) ? id : "";
+    caixaBando.querySelectorAll("input").forEach((c) => { c.checked = c.value === escolhido; });
+    campoBando.value = escolhido;
+  };
+  marcarBando(campoBando.value);
+  caixaBando.addEventListener("change", (e) => marcarBando(e.target.checked ? e.target.value : ""));
+  // Campos conforme o modelo: guia só na rolô; bandô nas cortinas e persianas;
+  // item de valor fixo (avulso) não tem medidas
   const caixaGuia = el.querySelector(".item__guia");
   const medidas = el.querySelectorAll(".item__medida");
   const rotuloDesc = el.querySelector(".item__desc-rotulo");
@@ -396,6 +434,8 @@ function adicionarItem(dados = {}) {
     const m = MODELOS[sel.value];
     caixaGuia.hidden = !(m && m.guia);
     if (caixaGuia.hidden) caixaGuia.querySelector("input").checked = false;
+    caixaBando.hidden = !temBando(m);
+    if (caixaBando.hidden) marcarBando("");
     const avulso = !!(m && m.fixo);
     medidas.forEach((l) => { l.hidden = avulso; });
     rotuloDesc.textContent = avulso ? "Nome / descrição do item (aparece no PDF)" : "Descrição (tecido, cor, comando, instalação...)";
@@ -405,7 +445,7 @@ function adicionarItem(dados = {}) {
   // Quadro "Tecido e acabamento": some quando o modelo não tem nada para escolher ali
   const painelTecido = el.querySelector(".item__tecido");
   const ajustarPainelTecido = () => {
-    painelTecido.hidden = [".item__categoria", ".item__variante", ".item__franzimento", ".item__cor", ".item__cor-blackout", ".item__adicionais", ".item__guia"]
+    painelTecido.hidden = [".item__categoria", ".item__variante", ".item__franzimento", ".item__cor", ".item__cor-blackout", ".item__adicionais", ".item__guia", ".item__bando"]
       .every((s) => el.querySelector(s).hidden);
   };
   selCat.addEventListener("change", ajustarPainelTecido);
@@ -864,7 +904,8 @@ async function gerarPDF() {
     const titulo = m.fixo && dados.descricao ? "" : m.nome.toUpperCase();
     // Tecido logo abaixo do modelo ("Coleção Screen 3% - tubo R38 - cor 701") e os adicionais
     const adicionais = adicionaisDe(m, dados).map((a) => a.pdf).join(", ");
-    const desc = [titulo, textoTecido(m, dados), adicionais, m.guia && dados.guia && "Com guia", dados.descricao, !ocultarMedidas && r.medida].filter(Boolean).join("\n");
+    const bando = bandoDe(m, dados);
+    const desc = [titulo, textoTecido(m, dados), adicionais, m.guia && dados.guia && "Com guia", bando && `Com ${bando.texto}`, dados.descricao, !ocultarMedidas && r.medida].filter(Boolean).join("\n");
     // Preço já com o ajuste interno embutido
     return [txt(dados.ambiente || "-"), txt(desc), String(r.qtd || 1), txt(reais.format(totalAjustado))];
   });
