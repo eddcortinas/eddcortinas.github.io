@@ -728,11 +728,12 @@ async function numerarNovo({ envio }) {
   await envio;
   await sugerirNumero();
 }
-// "Novo orçamento": no topo da página e no fim do formulário
+// "Novo orçamento": no topo da página (em qualquer tela) e no fim do formulário
 ["#novo", "#novo-topo"].forEach((s) => document.querySelector(s).addEventListener("click", () => {
   if (!confirm("Começar um orçamento novo? O atual é salvo e sai da tela.")) return;
   const fechado = fecharAtual();
   novoOrcamento();
+  mostrarTela("orcamento", { rolar: false });
   window.scrollTo({ top: 0 });
   numerarNovo(fechado);
 }));
@@ -1276,6 +1277,9 @@ function liberar(adm, usuario) {
   botaoAcessos.hidden = !adm;
   botaoRenumerar.hidden = !adm;
   usuarioAtual = usuario || "";
+  // Menu e painel (js/painel.js): nome no topo e primeira tela (painel, ou o gerador se veio de um link do site)
+  mostrarUsuario(adm, usuarioAtual);
+  abrirTelaInicial();
   iniciar();
 }
 
@@ -1386,7 +1390,6 @@ formAcesso.addEventListener("submit", async (e) => {
    "Salvar" (e "Baixar PDF") guardam o orçamento no servidor; "Meus orçamentos" lista, busca e reabre.
    Cada pessoa vê os seus; o administrador vê todos. */
 const STATUS = ["Orçamento", "Aprovado", "Em produção", "Pronto", "Instalado", "Perdido"];
-const painelLista = document.querySelector("#painel-lista");
 const listaOrc = document.querySelector("#lista-orc");
 const listaMsg = document.querySelector("#lista-msg");
 let orcamentosSalvos = [];
@@ -1534,7 +1537,7 @@ function desenharLista() {
       palavras.every((p) => texto.includes(p));
   });
   const soma = visiveis.reduce((t, o) => t + (o.total || 0), 0);
-  document.querySelector("#painel-lista h2").textContent = verArquivados ? "Pedidos/orçamentos desativados" : "Meus orçamentos";
+  document.querySelector("#titulo-lista").textContent = verArquivados ? "Pedidos/orçamentos desativados" : "Meus orçamentos";
   document.querySelector("#lista-resumo").textContent = visiveis.length
     ? `${visiveis.length} ${visiveis.length === 1 ? "item" : "itens"} · ${reais.format(soma)}`
     : "";
@@ -1583,8 +1586,7 @@ function desenharLista() {
     sel.setAttribute("aria-label", "Status");
     sel.innerHTML = STATUS.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${s === "Orçamento" ? "Em aberto" : s}</option>`).join("");
     sel.addEventListener("change", async () => {
-      const res = await api("POST", "/orcamentos/status", { id: o.id, status: sel.value }).catch(() => ({ ok: false }));
-      if (res.ok) o.status = sel.value;
+      const res = await mudarStatus(o, sel.value);
       avisoLista(res.ok ? `Nº ${o.numero}: status "${sel.value}".` : res.erro || "Não deu certo, tente de novo.", res.ok);
       desenharLista();
     });
@@ -1655,14 +1657,38 @@ botaoRenumerar.addEventListener("click", async () => {
   avisoLista(`Pronto: ${r.mudancas.length} ${r.mudancas.length === 1 ? "documento renumerado" : "documentos renumerados"}.`, true);
 });
 
-async function carregarLista() {
-  listaOrc.innerHTML = '<li><span class="vazio">Carregando...</span></li>';
+// Muda o status no servidor ("Meus orçamentos" e quadro de produção do painel)
+async function mudarStatus(o, status) {
+  const res = await api("POST", "/orcamentos/status", { id: o.id, status }).catch(() => ({ ok: false }));
+  // O servidor também grava a hora da mudança (vale para "Instalados nos últimos 30 dias")
+  if (res.ok) { o.status = status; o.atualizado = new Date().toISOString(); }
+  return res;
+}
+
+/* Lista do servidor: serve para "Meus orçamentos", o cadastro de clientes e o painel (js/painel.js) */
+let salvosCarregados = false;
+async function buscarSalvos() {
   const r = await api("GET", "/orcamentos").catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
-  if (!r.ok) { listaOrc.innerHTML = ""; return avisoLista(r.erro || "Não foi possível carregar a lista."); }
+  if (!r.ok || !Array.isArray(r.orcamentos)) return { ok: false, erro: r.erro || "Não foi possível carregar a lista." };
   orcamentosSalvos = r.orcamentos;
   resumoPorId = new Map(orcamentosSalvos.map((o) => [o.id, o]));
-  montarClientes(orcamentosSalvos);
   aplicarDatasGuardadas(orcamentosSalvos);
+  montarClientes(orcamentosSalvos);
+  salvosCarregados = true;
+  return { ok: true };
+}
+// Painel e clientes: busca, redesenha e completa as datas que faltarem
+async function carregarSalvos() {
+  const r = await buscarSalvos();
+  if (!r.ok) return r;
+  atualizarPainel();
+  if (await buscarDatasQueFaltam(orcamentosSalvos)) atualizarPainel();
+  return r;
+}
+async function carregarLista() {
+  listaOrc.innerHTML = '<li><span class="vazio">Carregando...</span></li>';
+  const r = await buscarSalvos();
+  if (!r.ok) { listaOrc.innerHTML = ""; return avisoLista(r.erro); }
   montarFiltroMes();
   desenharLista();
   // Os que vieram sem a data do documento: busca a data (uma vez só) e redesenha já no mês certo
@@ -1737,18 +1763,22 @@ function montarClientes(lista) {
     const chave = semAcento(o.cliente);
     if (!chave) return;
     const c = porNome.get(chave);
-    if (!c) porNome.set(chave, { nome: o.cliente.trim(), bairro: o.bairro || "", id: o.id, numero: o.numero, data: o.data, quando: String(o.atualizado || ""), qtd: 1 });
+    // total: soma dos documentos que não foram apagados; ultima: data do documento mais novo (tela Clientes)
+    const valor = o.arquivado ? 0 : Number(o.total) || 0;
+    if (!c) porNome.set(chave, { nome: o.cliente.trim(), bairro: o.bairro || "", id: o.id, numero: o.numero, data: o.data, quando: String(o.atualizado || ""), qtd: 1, total: valor, ultima: o.data || "" });
     else {
       c.qtd++;
+      c.total += valor;
+      if (String(o.data || "") > c.ultima) c.ultima = o.data;
       // Fica com o documento mais recente (dados mais atualizados do cliente)
       if (String(o.atualizado || "") > c.quando) Object.assign(c, { nome: o.cliente.trim(), bairro: o.bairro || c.bairro, id: o.id, numero: o.numero, data: o.data, quando: String(o.atualizado || "") });
     }
   });
   clientes = [...porNome.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
+// Atualiza o cadastro de clientes (e o painel) com a lista do servidor
 async function carregarClientes() {
-  const r = await api("GET", "/orcamentos").catch(() => null);
-  if (r && r.ok && Array.isArray(r.orcamentos)) { montarClientes(r.orcamentos); resumoPorId = new Map(r.orcamentos.map((o) => [o.id, o])); }
+  return carregarSalvos();
 }
 function fecharClientes() {
   listaClientes.hidden = true;
@@ -1839,14 +1869,14 @@ form.cliente.addEventListener("input", () => { if (dicaCliente.classList.contain
 // Abre um orçamento salvo: ele passa a ter o próprio rascunho neste aparelho
 async function abrirSalvo(id, totalSalvo) {
   const r = await api("GET", `/orcamentos/${id}`).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
-  if (!r.ok) { desenharLista(); return avisoLista(r.erro || "Não foi possível abrir."); }
+  if (!r.ok) { desenharLista(); return avisoTela(r.erro || "Não foi possível abrir."); }
   chaveRascunho = `${CHAVE_RASCUNHO}-s-${id}`;
   history.replaceState(null, "", location.pathname);
   aplicarDados(r.dados);
   form.idServidor.value = id;
   marcarSalvo();
   atualizar();
-  painelLista.close();
+  mostrarTela("orcamento", { rolar: false });
   aviso(`${form.tipo.value} nº ${form.numero.value} aberto. Depois de alterar, clique em "Salvar".`);
   // Orçamento salvo antes de os itens guardarem o preço: recalculado com a tabela de hoje pode dar outro total
   const agora = totais().total;
@@ -1860,7 +1890,7 @@ async function abrirSalvo(id, totalSalvo) {
 // Copia um orçamento salvo para um novo, com o próximo número e a data de hoje. O original não muda
 async function copiarSalvo(id) {
   const r = await api("GET", `/orcamentos/${id}`).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
-  if (!r.ok) { desenharLista(); return avisoLista(r.erro || "Não foi possível copiar."); }
+  if (!r.ok) { desenharLista(); return avisoTela(r.erro || "Não foi possível copiar."); }
   const fechado = fecharAtual();
   aplicarDados(r.dados);
   const origem = form.numero.value;
@@ -1873,17 +1903,12 @@ async function copiarSalvo(id) {
   // A cópia é um orçamento novo, de hoje: usa os preços da tabela de hoje
   listaItens.querySelectorAll('[data-campo="precoBase"]').forEach((c) => { c.value = ""; });
   await numerarNovo(fechado);
-  painelLista.close();
+  mostrarTela("orcamento", { rolar: false });
   aviso(`Cópia do nº ${origem} aberta como nº ${form.numero.value || "novo"}. Altere o que precisar e clique em "Salvar".`);
   window.scrollTo({ top: 0 });
 }
 
-document.querySelector("#abrir-lista").addEventListener("click", () => {
-  avisoLista("");
-  painelLista.showModal();
-  carregarLista();
-});
-document.querySelector("#fechar-lista").addEventListener("click", () => painelLista.close());
+// "Meus orçamentos" agora é uma tela do menu (js/painel.js abre e carrega a lista)
 ["#busca-orc", "#filtro-tipo", "#filtro-status", "#filtro-mes", "#ver-arquivados"].forEach((s) => {
   document.querySelector(s).addEventListener("input", desenharLista);
 });
