@@ -655,6 +655,7 @@ function limparFormulario() {
   form.numeroSalvo.value = "";
   form.previsaoAuto.value = "1";
   form.pagamentoAuto.value = "1";
+  form.recibos.value = "";
 }
 function novoOrcamento() {
   limparFormulario();
@@ -1097,16 +1098,24 @@ function referenteAuto(t) {
 }
 function dadosRecibo(t = totais()) {
   const parte = form.reciboParte.value;
-  const valorAuto = t.total * PARTES_RECIBO[parte].fator;
+  const numeroRec = form.reciboNumero.value.trim() || numeroReciboAuto();
+  const data = form.reciboData.value || hoje();
+  // Já recebido neste documento (sem contar este mesmo recibo, se ele for baixado de novo)
+  const recebidoAntes = somaRecibos(recibosDaTela().filter((x) => !mesmoRecibo(x, { numero: numeroRec, parte, data })));
+  // Restante: o que falta depois dos recibos já guardados; sem nenhum guardado, metade do total
+  const valorAuto = parte === "restante" && recebidoAntes > 0
+    ? Math.max(0, centavos(t.total - recebidoAntes))
+    : t.total * PARTES_RECIBO[parte].fator;
   return {
     parte,
     valor: lerNumero(form.reciboValor.value) || valorAuto,
     valorAuto,
-    numero: form.reciboNumero.value.trim() || numeroReciboAuto(),
-    data: form.reciboData.value || hoje(),
+    numero: numeroRec,
+    data,
     forma: form.reciboForma.value,
     referente: form.reciboRef.value.trim() || referenteAuto(t),
     total: t.total,
+    recebidoAntes,
   };
 }
 // Mostra nos campos vazios o que vai sair no recibo
@@ -1116,11 +1125,99 @@ function atualizarRecibo(t) {
   form.reciboNumero.placeholder = numeroReciboAuto() || "Opcional";
   const ref = referenteAuto(t);
   form.reciboRef.placeholder = ref || "Ex.: serviço de manutenção de cortinas";
+  const falta = centavos(r.total - r.recebidoAntes - r.valor);
   document.querySelector("#dica-recibo").textContent = r.valor
     ? `Vai sair: ${reais.format(r.valor)} (${valorPorExtenso(r.valor)}).` +
-      (r.parte === "entrada" && r.total > r.valor ? ` Fica faltando ${reais.format(r.total - r.valor)}.` : "") +
+      (r.parte !== "total" && falta > 0 ? ` Fica faltando ${reais.format(falta)}.` : "") +
       (ref && !form.reciboRef.value.trim() ? " O \"referente a\" sai com os itens do orçamento; escreva outro texto se quiser." : "")
-    : "Sem itens? Escreva o valor e o \"referente a\" (ex.: serviço de manutenção) e baixe o recibo.";
+    : r.recebidoAntes && r.total && r.recebidoAntes >= r.total - 0.005
+      ? "Este documento já está pago por completo (veja os recibos guardados acima)."
+      : "Sem itens? Escreva o valor e o \"referente a\" (ex.: serviço de manutenção) e baixe o recibo.";
+  desenharRecibos(t);
+}
+
+/* ---------- Recibos guardados no documento ----------
+   Cada "Baixar recibo" (com "Guardar no documento" marcado) fica registrado no próprio orçamento
+   ou pedido, no campo oculto "recibos", e o documento é salvo no servidor. Daqui saem o
+   "recebido / falta" do pedido e a aba Financeiro do painel (js/financeiro.js).
+   Baixar de novo o mesmo recibo (mesmo nº, mesma parte e mesma data) atualiza o registro, não duplica. */
+const NOME_PARTE = { total: "Valor total", entrada: "Entrada (sinal)", restante: "Restante (quitação)" };
+const centavos = (v) => Math.round((Number(v) || 0) * 100) / 100;
+// Lista de recibos guardada nos campos de um documento ([] se não tiver)
+function lerRecibos(campos) {
+  let lista;
+  try { lista = JSON.parse((campos && campos.recibos) || "[]"); } catch (e) { return []; }
+  if (!Array.isArray(lista)) return [];
+  return lista
+    .filter((r) => r && /^\d{4}-\d{2}-\d{2}$/.test(r.data || "") && Number(r.valor) > 0)
+    .map((r) => ({ ...r, numero: String(r.numero || ""), valor: centavos(r.valor), parte: PARTES_RECIBO[r.parte] ? r.parte : "total" }));
+}
+const recibosDaTela = () => lerRecibos({ recibos: form.recibos.value });
+const somaRecibos = (lista) => centavos(lista.reduce((t, r) => t + r.valor, 0));
+const mesmoRecibo = (a, b) => a.numero === b.numero && a.parte === b.parte && a.data === b.data;
+const idCurto = () => [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
+function gravarRecibos(lista) {
+  lista.sort((a, b) => a.data.localeCompare(b.data) || String(a.em).localeCompare(String(b.em)));
+  form.recibos.value = lista.length ? JSON.stringify(lista) : "";
+}
+// Guarda (ou atualiza) o recibo que acabou de ser baixado
+function registrarRecibo(r) {
+  const lista = recibosDaTela();
+  const registro = {
+    numero: r.numero, parte: r.parte, valor: centavos(r.valor), data: r.data, forma: r.forma,
+    referente: String(r.referente || "").slice(0, 300), cliente: form.cliente.value.trim().slice(0, 80),
+    em: new Date().toISOString(), por: usuarioAtual,
+  };
+  const igual = lista.find((x) => mesmoRecibo(x, registro));
+  if (igual) Object.assign(igual, registro);
+  else lista.push({ id: idCurto(), ...registro });
+  gravarRecibos(lista);
+}
+// "Recebido R$ 500,00 de R$ 1.000,00. Falta receber R$ 500,00."
+function textoSaldo(recebido, total) {
+  const falta = centavos(total - recebido);
+  if (!total) return `Recebido ${reais.format(recebido)}.`;
+  if (falta > 0.005) return `Recebido ${reais.format(recebido)} de ${reais.format(total)}. Falta receber ${reais.format(falta)}.`;
+  if (falta < -0.005) return `Recebido ${reais.format(recebido)}, ${reais.format(-falta)} a mais que o total de ${reais.format(total)}.`;
+  return `Recebido ${reais.format(recebido)}: pago por completo.`;
+}
+// Lista dos recibos guardados, em cima do bloco do recibo
+function desenharRecibos(t = totais()) {
+  const lista = recibosDaTela();
+  const caixa = document.querySelector("#recibos-registrados");
+  caixa.hidden = !lista.length;
+  if (!lista.length) return;
+  document.querySelector("#recibos-saldo").textContent = textoSaldo(somaRecibos(lista), centavos(t.total));
+  document.querySelector("#lista-recibos").replaceChildren(...lista.map((r) => {
+    const li = document.createElement("li");
+    const desc = document.createElement("span");
+    desc.className = "recibo__item";
+    const forte = document.createElement("strong");
+    forte.textContent = NOME_PARTE[r.parte];
+    desc.append(forte, ` · ${dataBR(r.data)}` + (r.forma ? ` · ${r.forma}` : "") + (r.numero ? ` · ${r.numero}` : ""));
+    const valor = document.createElement("span");
+    valor.className = "recibo__valor";
+    valor.textContent = reais.format(r.valor);
+    const tirar = document.createElement("button");
+    tirar.type = "button";
+    tirar.className = "recibo__tirar";
+    tirar.textContent = "Tirar";
+    tirar.setAttribute("aria-label", `Tirar o recibo de ${reais.format(r.valor)} de ${dataBR(r.data)}`);
+    tirar.addEventListener("click", () => tirarRecibo(r));
+    li.append(desc, valor, tirar);
+    return li;
+  }));
+}
+// Recibo guardado por engano: sai do documento (o PDF que já foi baixado não muda)
+async function tirarRecibo(r) {
+  if (!confirm(`Tirar o recibo de ${reais.format(r.valor)} (${NOME_PARTE[r.parte].toLowerCase()}, ${dataBR(r.data)}) deste documento? ` +
+    "Ele deixa de contar no Financeiro. O PDF que já foi baixado não muda.")) return;
+  gravarRecibos(recibosDaTela().filter((x) => !(x.id === r.id && mesmoRecibo(x, r))));
+  atualizar();
+  if (!form.idServidor.value) return aviso("Recibo tirado. Clique em \"Salvar\" para guardar a mudança.");
+  const salvo = await salvarNoServidor({ silencioso: true });
+  aviso(salvo ? `Recibo tirado do ${form.tipo.value.toLowerCase()} nº ${form.numero.value}.`
+    : "Recibo tirado, mas não deu para salvar no servidor (sem conexão?). Clique em \"Salvar\" quando a internet voltar.", salvo ? undefined : "");
 }
 
 async function gerarRecibo() {
@@ -1155,8 +1252,11 @@ async function gerarRecibo() {
 
   // Referente a: caixa clara com o texto
   const ref = doc.splitTextToSize(txt(r.referente), W - 2 * M - 12);
-  const extra = r.parte === "entrada" && r.total > r.valor
-    ? [txt(`Valor total: ${reais.format(r.total)} - Recebido agora: ${reais.format(r.valor)} - Saldo a pagar: ${reais.format(r.total - r.valor)}`)]
+  // Saldo conta também os recibos já guardados neste documento (ex.: segunda parcela)
+  const saldo = centavos(r.total - r.recebidoAntes - r.valor);
+  const extra = r.parte === "entrada" && saldo > 0
+    ? [txt(`Valor total: ${reais.format(r.total)}` + (r.recebidoAntes ? ` - Já recebido: ${reais.format(r.recebidoAntes)}` : "") +
+      ` - Recebido agora: ${reais.format(r.valor)} - Saldo a pagar: ${reais.format(saldo)}`)]
     : [];
   const hCaixa = 12 + (ref.length + extra.length) * 5.2;
   doc.setFillColor(244, 241, 234); doc.rect(M, y, W - 2 * M, hCaixa, "F");
@@ -1211,7 +1311,8 @@ function assinaturaRecortada() {
   return imagemParaDataURL(ASSINATURA_RECIBO, 700, "image/png").catch(() => null);
 }
 form.reciboValor.addEventListener("input", () => soValorEmReais(form.reciboValor));
-document.querySelector("#baixar-recibo").addEventListener("click", async () => {
+document.querySelector("#baixar-recibo").addEventListener("click", async (e) => {
+  const botao = e.currentTarget;
   const erroRecibo = document.querySelector("#erro-recibo");
   erroRecibo.hidden = true;
   form.querySelectorAll(".invalido").forEach((c) => c.classList.remove("invalido"));
@@ -1227,7 +1328,29 @@ document.querySelector("#baixar-recibo").addEventListener("click", async () => {
     return;
   }
   if (!window.jspdf) { erroRecibo.textContent = "Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo."; erroRecibo.hidden = false; return; }
-  await gerarRecibo();
+  // "Guardar no documento" desmarcado: só baixa o PDF, como antes
+  if (!document.querySelector("#recibo-guardar").checked) return gerarRecibo();
+  botao.disabled = true;
+  try {
+    // Documento ainda não salvo (ou com outro cliente): salva antes, para o recibo sair com o número que ficou salvo
+    let separado = "";
+    if (!form.idServidor.value || trocouCliente()) {
+      await salvarNoServidor({ silencioso: true });
+      separado = ultimoSeparado;
+    }
+    registrarRecibo(dadosRecibo());
+    atualizar();
+    const salvo = await salvarNoServidor({ silencioso: true });
+    await gerarRecibo();
+    aviso(salvo
+      ? `Recibo baixado e guardado no ${form.tipo.value.toLowerCase()} nº ${form.numero.value}. ` +
+        textoSaldo(somaRecibos(recibosDaTela()), centavos(totais().total)) +
+        (separado ? ` Como o cliente mudou, ele foi salvo como documento novo; o de ${separado} continua salvo.` : "")
+      : "Recibo baixado e guardado neste aparelho, mas não deu para salvar no servidor (sem conexão?). Clique em \"Salvar\" quando a internet voltar.",
+    salvo ? undefined : "");
+  } finally {
+    botao.disabled = false;
+  }
 });
 
 /* ---------- Pedido vindo do simulador do site (link #i=...) ---------- */
@@ -1468,7 +1591,14 @@ function separarSeTrocouCliente() {
   const numAntigo = form.numeroSalvo.value || (resumoPorId.get(form.idServidor.value) || {}).numero || "";
   if (!numAntigo || form.numero.value.trim() === String(numAntigo).trim()) form.numero.value = "";
   form.idServidor.value = "";
+  // Os recibos do cliente antigo ficam só no documento dele
+  gravarRecibos(recibosDaTela().filter((x) => mesmoCliente(x.cliente, form.cliente.value)));
   return antigo;
+}
+// "Maria" e "Maria Silva" são a mesma pessoa (mesma regra do trocouCliente)
+function mesmoCliente(a, b) {
+  const x = nomeSimples(a), y = nomeSimples(b);
+  return !!x && !!y && (x.includes(y) || y.includes(x));
 }
 function marcarSalvo() {
   form.clienteSalvo.value = form.cliente.value.trim();
@@ -1483,18 +1613,19 @@ async function salvarNoServidor({ silencioso = false } = {}) {
     if (!silencioso) aviso("Preencha pelo menos o cliente ou um item antes de salvar.", "");
     return false;
   }
-  const idAntes = form.idServidor.value, numeroAntes = form.numero.value;
+  const idAntes = form.idServidor.value, numeroAntes = form.numero.value, recibosAntes = form.recibos.value;
   const clienteAntigo = separarSeTrocouCliente();
   const dados = dadosAtuais();
   const r = await api("POST", "/orcamentos", { id: form.idServidor.value, dados, resumo: resumoPara(dados, t.total) })
     .catch(() => ({ ok: false, erro: "Sem conexão com o servidor. O rascunho continua guardado neste aparelho." }));
   if (!r.ok) {
     // Não salvou: volta como estava, para a próxima tentativa decidir de novo
-    if (clienteAntigo) { form.idServidor.value = idAntes; form.numero.value = numeroAntes; }
+    if (clienteAntigo) { form.idServidor.value = idAntes; form.numero.value = numeroAntes; form.recibos.value = recibosAntes; }
     if (!silencioso) aviso(r.erro || "Não foi possível salvar. Tente de novo.", "");
     return false;
   }
   form.idServidor.value = r.id;
+  anotarRecibosSalvos(r.id, recibosDaTela());
   carregarClientes(); // cliente novo entra no cadastro
   // O servidor pode ter trocado o número (outra pessoa usou o mesmo ao mesmo tempo)
   if (r.numero) form.numero.value = r.numero;
@@ -1762,6 +1893,8 @@ async function buscarDatasQueFaltam(lista) {
     while (fila.length) {
       const o = fila.shift();
       const r = await api("GET", `/orcamentos/${o.id}`).catch(() => null);
+      // Já que abriu o documento, anota também os recibos dele (aba Financeiro)
+      if (r && r.ok && r.dados) anotarRecibos(o, r.dados);
       const d = r && r.ok && r.dados && r.dados.campos && r.dados.campos.data;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) continue;
       o.data = d;
@@ -1774,7 +1907,64 @@ async function buscarDatasQueFaltam(lista) {
   const ids = new Set(lista.map((o) => o.id));
   Object.keys(guardadas).forEach((id) => { if (!ids.has(id)) delete guardadas[id]; });
   try { localStorage.setItem(CHAVE_DATAS, JSON.stringify(guardadas)); } catch (e) {}
+  guardarRecibosLidos({ podar: true });
   return achou;
+}
+
+/* Recibos de cada documento, para a aba Financeiro do painel (js/financeiro.js).
+   A lista do servidor não traz os recibos: eles são lidos do próprio documento e guardados neste
+   aparelho enquanto o documento não muda. Antes de 30/11/2026 o gerador não guardava recibos,
+   então documentos que não mudaram desde então nem precisam ser abertos. */
+const INICIO_RECIBOS = "2026-11-30";
+let recibosLidos = null; // { id: { a: "alterado em" do documento quando foi lido, r: [recibos] } }
+const chaveRecibosLidos = () => `edd-orcamento-recibos-${usuarioAtual || "anonimo"}`;
+function lerRecibosLidos() {
+  if (!recibosLidos) {
+    try { recibosLidos = JSON.parse(localStorage.getItem(chaveRecibosLidos())) || {}; } catch (e) { recibosLidos = {}; }
+  }
+  return recibosLidos;
+}
+function guardarRecibosLidos({ podar = false } = {}) {
+  if (!recibosLidos) return;
+  // Depois de ler a lista: tira da memória os documentos que não estão mais nela
+  if (podar && salvosCarregados) Object.keys(recibosLidos).forEach((id) => { if (!resumoPorId.has(id)) delete recibosLidos[id]; });
+  try { localStorage.setItem(chaveRecibosLidos(), JSON.stringify(recibosLidos)); } catch (e) {}
+}
+function anotarRecibos(o, dados) {
+  lerRecibosLidos()[o.id] = { a: o.atualizado || "", r: lerRecibos(dados && dados.campos) };
+}
+// Acabou de salvar o que está na tela: o painel já mostra os recibos novos, sem abrir o documento de novo
+function anotarRecibosSalvos(id, lista) {
+  const o = resumoPorId.get(id);
+  if (o) o.atualizado = new Date().toISOString();
+  lerRecibosLidos()[id] = { a: o ? o.atualizado : "", r: lista };
+  guardarRecibosLidos();
+}
+const recibosPorLer = (o) => !o.arquivado && String(o.atualizado || "") >= INICIO_RECIBOS &&
+  !((lerRecibosLidos()[o.id] || {}).a === o.atualizado);
+// Recibos já conhecidos de um documento da lista ([] se não tem, ou se ainda não foi lido)
+function recibosDoDoc(o) {
+  const g = lerRecibosLidos()[o.id];
+  return g ? g.r : [];
+}
+// Abre os documentos que mudaram e ainda não tiveram os recibos lidos. aoAvancar(feitos, total) a cada um
+async function buscarRecibosQueFaltam(lista, aoAvancar) {
+  const faltam = lista.filter(recibosPorLer);
+  if (!faltam.length) return false;
+  const fila = faltam.slice();
+  let feitos = 0;
+  const trabalhador = async () => {
+    while (fila.length) {
+      const o = fila.shift();
+      const r = await api("GET", `/orcamentos/${o.id}`).catch(() => null);
+      if (r && r.ok && r.dados) anotarRecibos(o, r.dados);
+      feitos++;
+      if (aoAvancar) aoAvancar(feitos, faltam.length);
+    }
+  };
+  await Promise.all([1, 2, 3, 4].map(trabalhador));
+  guardarRecibosLidos({ podar: true });
+  return true;
 }
 // Opções do filtro de mês: os meses que têm documento, o mais recente primeiro
 function montarFiltroMes() {
@@ -1937,6 +2127,8 @@ async function copiarSalvo(id) {
   const origem = form.numero.value;
   form.idServidor.value = "";
   form.numero.value = "";
+  // Os recibos são do original: a cópia começa sem nenhum recebido
+  form.recibos.value = "";
   form.data.value = hoje();
   form.validade.value = somarDias(form.data.value, VALIDADE_DIAS);
   form.previsao.value = "";

@@ -8,6 +8,8 @@
   <title>Gerador de orçamento | EDD Cortinas</title>
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/favicon-180.png">
+  <!-- Recibos guardados no documento e aba Financeiro do painel -->
+  <link rel="stylesheet" href="css/financeiro.css?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -260,6 +262,12 @@
               <h2>Recibo</h2>
               <span class="dica">Usa os dados do cliente lá de cima. Serve também para serviço avulso, sem itens.</span>
             </div>
+            <!-- Recibos já baixados deste documento: ficam guardados nele (campo "recibos") e entram no Financeiro do painel -->
+            <div class="recibo__registro" id="recibos-registrados" hidden>
+              <p class="recibo__saldo" id="recibos-saldo"></p>
+              <ul class="recibo__lista" id="lista-recibos"></ul>
+            </div>
+            <input type="hidden" name="recibos">
             <div class="grade grade--4">
               <label>Pagamento
                 <select name="reciboParte">
@@ -289,6 +297,7 @@
             <p class="dica" id="dica-recibo"></p>
             <p class="erro" id="erro-recibo" role="alert" hidden></p>
             <div class="recibo__acoes">
+              <label class="recibo__guardar"><input type="checkbox" id="recibo-guardar" checked> Guardar no documento (entra no Financeiro)</label>
               <button type="button" class="btn btn--primario" id="baixar-recibo">Baixar recibo</button>
             </div>
           </section>
@@ -430,6 +439,7 @@
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/painel.js?v=1" defer></script>
-  <script src="js/orcamento.js?v=39" defer></script>
+  <script src="js/orcamento.js?v=40" defer></script>
+  <script src="js/financeiro.js?v=1" defer></script>
 </body>
 </html>
