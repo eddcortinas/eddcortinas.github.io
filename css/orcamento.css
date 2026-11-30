@@ -262,6 +262,13 @@ label[hidden] { display: none; }
 .item__adicional[hidden] { display: none; }
 .item__adicional input { width: 18px; height: 18px; padding: 0; accent-color: var(--azul); flex: none; }
 .item__adicional:has(input:checked) { border-color: var(--azul); background: var(--azul-claro); color: var(--azul); font-weight: 600; }
+/* Bandô: rótulo e um botão por tipo (marcar um desmarca os outros), 12px abaixo do que vem antes */
+.item__bando { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.item__bando[hidden] { display: none; }
+/* Quadro só com o bandô (sem tecido, guia nem adicionais): fica logo abaixo do título */
+.item__tecido:not(:has(.item__tecido-campos > :not([hidden]), .item__opcoes > :not([hidden]))) .item__bando { margin-top: 0; }
+.item__bando-rotulo { margin-right: 4px; font-weight: 700; font-size: .85rem; }
+.item__bando-rotulo small { font-weight: 500; font-size: .78rem; color: var(--suave); }
 
 .item__fim { padding: 14px 14px 0; grid-template-columns: 3fr 1fr; grid-template-areas: "desc unit"; }
 .item__rodape { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px 12px; }

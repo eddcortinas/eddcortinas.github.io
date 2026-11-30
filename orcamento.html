@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=22">
+  <link rel="stylesheet" href="css/orcamento.css?v=23">
 </head>
 <body class="bloqueado">
   <!-- Login: a página só abre depois de entrar -->
@@ -259,7 +259,7 @@
         <label class="item__medida c-alt">Altura<input data-campo="altura" inputmode="decimal" maxlength="7" placeholder="0,00"></label>
         <label class="c-qtd">Qtd<input data-campo="qtd" inputmode="numeric" maxlength="3" value="1"></label>
       </div>
-      <!-- Tecido e acabamento: só aparece nos modelos com tabela de tecidos (ou guia na rolô) -->
+      <!-- Tecido e acabamento: aparece nos modelos com tabela de tecidos, guia (rolô) ou bandô (cortinas e persianas) -->
       <div class="item__tecido" hidden>
         <p class="item__tecido-titulo">Tecido e acabamento</p>
         <div class="item__tecido-campos">
@@ -273,8 +273,13 @@
           <div class="item__adicionais" hidden></div>
           <label class="item__guia item__adicional" hidden><input type="checkbox" data-campo="guia"> Com guia</label>
         </div>
+        <!-- Bandô: um tipo por item (os botões vêm do orcamento.js), preço por metro da largura -->
+        <div class="item__bando" hidden>
+          <span class="item__bando-rotulo">Bandô <small>(por metro da largura)</small></span>
+        </div>
       </div>
       <input type="hidden" data-campo="adicionais">
+      <input type="hidden" data-campo="bando">
       <!-- Preço da tabela quando o item foi feito: reabrir o orçamento depois não muda o valor -->
       <input type="hidden" data-campo="precoBase">
       <!-- Modelo|coleção|opção do preço guardado: se mudar, o item pega o preço de hoje -->
@@ -294,6 +299,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
   <script src="js/tabela-tecidos.js?v=7" defer></script>
-  <script src="js/orcamento.js?v=37" defer></script>
+  <script src="js/orcamento.js?v=38" defer></script>
 </body>
 </html>
