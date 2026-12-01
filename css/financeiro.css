@@ -18,6 +18,13 @@
 .recibo .recibo__acoes { flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .recibo__guardar { flex-direction: row; align-items: center; gap: 8px; margin: 0 auto 0 0; font-weight: 500; font-size: .85rem; }
 .recibo__guardar input { width: 18px; height: 18px; padding: 0; flex: none; accent-color: var(--azul); }
+/* Cartão de crédito: parcelas (na coluna da forma de pagamento) e a taxa da máquina ao lado */
+.recibo__cartao { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: end; margin-top: 12px; }
+.recibo__cartao[hidden] { display: none; }
+.recibo__cartao label { grid-column: 3; margin-bottom: 0; }
+.recibo__cartao .recibo__taxa { grid-column: 1 / 3; grid-row: 1; margin: 0 0 11px; text-align: right; font-weight: 600; color: var(--azul); }
+.recibo__cartao .recibo__taxa:empty { display: none; }
+.bloco .recibo__cartao + .grade { margin-top: 12px; }
 
 /* ---------- Aba Financeiro do painel (cartões e listas do painel novo) ---------- */
 /* Dinheiro que entrou em verde e o que falta em laranja; o ano fica no azul dos outros cartões */
@@ -42,11 +49,23 @@
 .docs__valor.fin__falta { color: var(--laranja-texto, #9a3806); }
 .docs li.fin__mais { display: block; padding: 10px 0 2px; }
 .fin__lista .docs__abrir { justify-self: end; }
+/* Cartão de crédito na lista de recibos: quanto o cliente pagou e a taxa */
+.fin__lista small .fin__taxa { display: block; margin-top: 1px; }
+/* "Registrar entrada" / "Registrar pagamento" ao lado do "Abrir" (mesma largura nas duas, para os valores alinharem) */
+.fin__acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.docs .fin__registrar { min-width: 11.2rem; white-space: nowrap; }
 .fin .fin__dica { margin: 4px 0 0; }
 @media (max-width: 760px) {
   .recibo__lista li { grid-template-columns: minmax(0, 1fr) auto; }
   .recibo__tirar { grid-column: 2; justify-self: end; }
   .recibo__guardar { margin-right: 0; }
   .recibo .recibo__acoes .btn { flex: 1 1 100%; }
+  .recibo__cartao { grid-template-columns: 1fr 1fr; }
+  .recibo__cartao label { grid-column: 1 / -1; }
+  .recibo__cartao .recibo__taxa { grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: left; }
   .fin__enviar { flex: 1 1 100%; }
+  /* Falta receber: nº e valor em cima, cliente no meio e os botões embaixo, na largura toda */
+  .docs li.fin__com-acoes { grid-template-areas: "tag valor" "cliente cliente" "acoes acoes"; }
+  .fin__acoes { grid-area: acoes; }
+  .docs .fin__registrar { flex: 1 1 auto; min-width: 0; }
 }

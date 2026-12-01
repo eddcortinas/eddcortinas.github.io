@@ -9,7 +9,7 @@
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/favicon-180.png">
   <!-- Recibos guardados no documento e aba Financeiro do painel -->
-  <link rel="stylesheet" href="css/financeiro.css?v=1">
+  <link rel="stylesheet" href="css/financeiro.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -326,7 +326,7 @@
           <section class="bloco recibo" id="bloco-recibo">
             <div class="bloco__titulo">
               <h2>Recibo</h2>
-              <span class="dica">Usa os dados do cliente lá de cima. Serve também para serviço avulso, sem itens.</span>
+              <span class="dica">Entrada, quitação ou valor total. Usa os dados do cliente lá de cima. Serve também para serviço avulso, sem itens.</span>
             </div>
             <!-- Recibos já baixados deste documento: ficam guardados nele (campo "recibos") e entram no Financeiro do painel -->
             <div class="recibo__registro" id="recibos-registrados" hidden>
@@ -356,6 +356,12 @@
               </label>
               <label>Data (vazio = hoje)<input type="date" name="reciboData"></label>
             </div>
+            <!-- Cartão de crédito: parcelas e taxa da máquina. A taxa só desconta no Financeiro e no EddFinança;
+                 o recibo do cliente sai com o valor cheio. As opções vêm do TAXAS_CARTAO (js/orcamento.js) -->
+            <div class="recibo__cartao" id="recibo-cartao" hidden>
+              <label>Parcelas no cartão<select name="reciboParcelas"></select></label>
+              <p class="dica recibo__taxa" id="dica-taxa"></p>
+            </div>
             <div class="grade grade--4">
               <label>Nº do recibo<input name="reciboNumero" placeholder="REC"></label>
               <label class="col-3">Referente a<input name="reciboRef" placeholder="Ex.: serviço de manutenção de cortinas"></label>
@@ -364,6 +370,7 @@
             <p class="erro" id="erro-recibo" role="alert" hidden></p>
             <div class="recibo__acoes">
               <label class="recibo__guardar"><input type="checkbox" id="recibo-guardar" checked> Guardar no documento (entra no Financeiro)</label>
+              <button type="button" class="btn btn--linha" id="guardar-recibo" title="Guarda o recebimento no documento, sem baixar o recibo em PDF">Só guardar</button>
               <button type="button" class="btn btn--primario" id="baixar-recibo">Baixar recibo</button>
             </div>
           </section>
@@ -505,7 +512,7 @@
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/painel.js?v=2" defer></script>
-  <script src="js/orcamento.js?v=41" defer></script>
-  <script src="js/financeiro.js?v=1" defer></script>
+  <script src="js/orcamento.js?v=42" defer></script>
+  <script src="js/financeiro.js?v=2" defer></script>
 </body>
 </html>

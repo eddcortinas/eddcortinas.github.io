@@ -1098,6 +1098,9 @@ function referenteAuto(t) {
 }
 function dadosRecibo(t = totais()) {
   const parte = form.reciboParte.value;
+  // Cartão de crédito: parcelas escolhidas e a taxa da máquina delas
+  const credito = form.reciboForma.value === FORMA_CREDITO;
+  const parcelas = credito ? Math.min(TAXAS_CARTAO.length - 1, Math.max(1, Math.trunc(Number(form.reciboParcelas.value)) || 1)) : 0;
   const numeroRec = form.reciboNumero.value.trim() || numeroReciboAuto();
   const data = form.reciboData.value || hoje();
   // Já recebido neste documento (sem contar este mesmo recibo, se ele for baixado de novo)
@@ -1113,6 +1116,8 @@ function dadosRecibo(t = totais()) {
     numero: numeroRec,
     data,
     forma: form.reciboForma.value,
+    parcelas,
+    taxa: credito ? TAXAS_CARTAO[parcelas] : 0,
     referente: form.reciboRef.value.trim() || referenteAuto(t),
     total: t.total,
     recebidoAntes,
@@ -1133,6 +1138,14 @@ function atualizarRecibo(t) {
     : r.recebidoAntes && r.total && r.recebidoAntes >= r.total - 0.005
       ? "Este documento já está pago por completo (veja os recibos guardados acima)."
       : "Sem itens? Escreva o valor e o \"referente a\" (ex.: serviço de manutenção) e baixe o recibo.";
+  // Cartão de crédito: escolhe as parcelas e vê quanto a máquina desconta (só no Financeiro; o recibo sai cheio)
+  document.querySelector("#recibo-cartao").hidden = !r.parcelas;
+  const tx = taxaDoRecibo(r);
+  document.querySelector("#dica-taxa").textContent = !r.parcelas ? ""
+    : r.valor
+      ? `Taxa da máquina em ${r.parcelas}x: ${reais.format(tx.desconto)} (${textoTaxa(tx.taxa)}). Entra no caixa ${reais.format(tx.liquido)}. ` +
+        `O recibo do cliente sai com ${reais.format(r.valor)}.`
+      : `Taxa da máquina em ${r.parcelas}x: ${textoTaxa(tx.taxa)}. O recibo do cliente sai com o valor cheio.`;
   desenharRecibos(t);
 }
 
@@ -1143,6 +1156,29 @@ function atualizarRecibo(t) {
    Baixar de novo o mesmo recibo (mesmo nº, mesma parte e mesma data) atualiza o registro, não duplica. */
 const NOME_PARTE = { total: "Valor total", entrada: "Entrada (sinal)", restante: "Restante (quitação)" };
 const centavos = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+/* ---------- Cartão de crédito: taxa da máquina ----------
+   Taxa pelo número de parcelas: TAXAS_CARTAO[3] = 6,09% em 3x. O cliente paga o valor cheio, que é o que
+   sai no recibo; a taxa só desconta no que entra no caixa (aba Financeiro e EddFinança).
+   Cada recibo guarda as parcelas e a taxa do dia em que foi feito: mudar a tabela não mexe nos antigos. */
+const TAXAS_CARTAO = [0, 3.09, 5.79, 6.09, 7.99, 8.09, 8.19, 9.49, 9.68, 10.37, 11.05];
+const FORMA_CREDITO = "Cartão de crédito";
+const textoTaxa = (taxa) => `${numero.format(taxa)}%`;
+// Taxa da máquina e quanto entra no caixa (fora do cartão de crédito: sem taxa, entra o valor todo)
+function taxaDoRecibo(r) {
+  const taxa = r.forma === FORMA_CREDITO && Number(r.taxa) > 0 && Number(r.taxa) < 100 ? Number(r.taxa) : 0;
+  const desconto = centavos((Number(r.valor) || 0) * taxa / 100);
+  return { taxa, desconto, liquido: centavos((Number(r.valor) || 0) - desconto) };
+}
+// "Cartão de crédito 3x" (as parcelas só no cartão de crédito)
+const textoForma = (r) => (r.forma === FORMA_CREDITO && r.parcelas ? `${r.forma} ${r.parcelas}x` : r.forma || "");
+// Opções do "Parcelas no cartão": 1x a 10x, cada uma com a taxa
+form.reciboParcelas.replaceChildren(...TAXAS_CARTAO.slice(1).map((taxa, i) => {
+  const o = document.createElement("option");
+  o.value = String(i + 1);
+  o.textContent = `${i + 1}x (taxa ${textoTaxa(taxa)})`;
+  return o;
+}));
 // Lista de recibos guardada nos campos de um documento ([] se não tiver)
 function lerRecibos(campos) {
   let lista;
@@ -1150,7 +1186,15 @@ function lerRecibos(campos) {
   if (!Array.isArray(lista)) return [];
   return lista
     .filter((r) => r && /^\d{4}-\d{2}-\d{2}$/.test(r.data || "") && Number(r.valor) > 0)
-    .map((r) => ({ ...r, numero: String(r.numero || ""), valor: centavos(r.valor), parte: PARTES_RECIBO[r.parte] ? r.parte : "total" }));
+    .map((r) => {
+      const x = { ...r, numero: String(r.numero || ""), valor: centavos(r.valor), parte: PARTES_RECIBO[r.parte] ? r.parte : "total" };
+      // Parcelas e taxa da máquina: só no cartão de crédito
+      const parcelas = Number(r.parcelas), taxa = Number(r.taxa);
+      delete x.parcelas; delete x.taxa;
+      if (r.forma === FORMA_CREDITO && Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= 24) x.parcelas = parcelas;
+      if (r.forma === FORMA_CREDITO && taxa > 0 && taxa < 100) x.taxa = taxa;
+      return x;
+    });
 }
 const recibosDaTela = () => lerRecibos({ recibos: form.recibos.value });
 const somaRecibos = (lista) => centavos(lista.reduce((t, r) => t + r.valor, 0));
@@ -1160,18 +1204,21 @@ function gravarRecibos(lista) {
   lista.sort((a, b) => a.data.localeCompare(b.data) || String(a.em).localeCompare(String(b.em)));
   form.recibos.value = lista.length ? JSON.stringify(lista) : "";
 }
-// Guarda (ou atualiza) o recibo que acabou de ser baixado
+// Guarda (ou atualiza) o recibo que acabou de ser baixado ou guardado. true = atualizou um que já existia
 function registrarRecibo(r) {
   const lista = recibosDaTela();
   const registro = {
     numero: r.numero, parte: r.parte, valor: centavos(r.valor), data: r.data, forma: r.forma,
+    // Cartão de crédito: parcelas e a taxa da máquina de hoje (o Financeiro desconta a taxa)
+    ...(r.parcelas ? { parcelas: r.parcelas, taxa: r.taxa } : {}),
     referente: String(r.referente || "").slice(0, 300), cliente: form.cliente.value.trim().slice(0, 80),
     em: new Date().toISOString(), por: usuarioAtual,
   };
   const igual = lista.find((x) => mesmoRecibo(x, registro));
-  if (igual) Object.assign(igual, registro);
+  if (igual) { delete igual.parcelas; delete igual.taxa; Object.assign(igual, registro); }
   else lista.push({ id: idCurto(), ...registro });
   gravarRecibos(lista);
+  return !!igual;
 }
 // "Recebido R$ 500,00 de R$ 1.000,00. Falta receber R$ 500,00."
 function textoSaldo(recebido, total) {
@@ -1194,7 +1241,9 @@ function desenharRecibos(t = totais()) {
     desc.className = "recibo__item";
     const forte = document.createElement("strong");
     forte.textContent = NOME_PARTE[r.parte];
-    desc.append(forte, ` · ${dataBR(r.data)}` + (r.forma ? ` · ${r.forma}` : "") + (r.numero ? ` · ${r.numero}` : ""));
+    const tx = taxaDoRecibo(r);
+    desc.append(forte, ` · ${dataBR(r.data)}` + (r.forma ? ` · ${textoForma(r)}` : "") +
+      (tx.desconto ? ` (taxa ${reais.format(tx.desconto)}, entra ${reais.format(tx.liquido)})` : "") + (r.numero ? ` · ${r.numero}` : ""));
     const valor = document.createElement("span");
     valor.className = "recibo__valor";
     valor.textContent = reais.format(r.valor);
@@ -1220,6 +1269,9 @@ async function tirarRecibo(r) {
     : "Recibo tirado, mas não deu para salvar no servidor (sem conexão?). Clique em \"Salvar\" quando a internet voltar.", salvo ? undefined : "");
 }
 
+// Cartão de crédito no PDF do cliente: "Crédito 3x" / "Crédito à vista" (a taxa da máquina não aparece)
+const formaNoPdf = (r) => (r.forma === FORMA_CREDITO && r.parcelas ? (r.parcelas > 1 ? `Crédito ${r.parcelas}x` : "Crédito à vista") : r.forma);
+const parcelasNoTexto = (r) => (r.forma === FORMA_CREDITO && r.parcelas ? (r.parcelas > 1 ? ` em ${r.parcelas}x` : " à vista") : "");
 async function gerarRecibo() {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -1231,7 +1283,7 @@ async function gerarRecibo() {
   faixaPDF(doc, yi, [
     ["Nº do Recibo", r.numero || "-"],
     ["Data", dataBR(r.data)],
-    ["Forma de Pagamento", r.forma || "-"],
+    ["Forma de Pagamento", formaNoPdf(r) || "-"],
     ["Valor Recebido", numero.format(r.valor)],
   ]);
 
@@ -1243,7 +1295,7 @@ async function gerarRecibo() {
     (f.documento.value.trim() ? `, inscrito(a) no ${rotuloDoc} ${f.documento.value.trim()}` : "") +
     (endereco ? `, com endereço em ${endereco}` : "") +
     `, a importância de ${reais.format(r.valor)} (${valorPorExtenso(r.valor)})` +
-    (r.forma ? `, paga via ${r.forma.toLowerCase().replace("pix", "Pix")}` : "") + ", referente ao descrito abaixo.";
+    (r.forma ? `, paga via ${r.forma.toLowerCase().replace("pix", "Pix")}` + parcelasNoTexto(r) : "") + ", referente ao descrito abaixo.";
   let y = yi + 34;
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(30, 37, 35);
   const linhas = doc.splitTextToSize(txt(corpo), W - 2 * M);
@@ -1311,8 +1363,8 @@ function assinaturaRecortada() {
   return imagemParaDataURL(ASSINATURA_RECIBO, 700, "image/png").catch(() => null);
 }
 form.reciboValor.addEventListener("input", () => soValorEmReais(form.reciboValor));
-document.querySelector("#baixar-recibo").addEventListener("click", async (e) => {
-  const botao = e.currentTarget;
+// Confere os campos antes de baixar (pdf) ou só guardar. Devolve false e mostra o que falta
+function conferirRecibo({ pdf }) {
   const erroRecibo = document.querySelector("#erro-recibo");
   erroRecibo.hidden = true;
   form.querySelectorAll(".invalido").forEach((c) => c.classList.remove("invalido"));
@@ -1320,32 +1372,54 @@ document.querySelector("#baixar-recibo").addEventListener("click", async (e) => 
   const faltando = [];
   if (!form.cliente.value.trim()) faltando.push(form.cliente);
   if (!r.valor) faltando.push(form.reciboValor);
-  if (!r.referente) faltando.push(form.reciboRef);
+  if (pdf && !r.referente) faltando.push(form.reciboRef);
   if (faltando.length) {
     faltando.forEach((c) => c.classList.add("invalido"));
-    erroRecibo.textContent = "Para o recibo, preencha o nome do cliente, o valor recebido e o \"referente a\".";
+    erroRecibo.textContent = pdf
+      ? "Para o recibo, preencha o nome do cliente, o valor recebido e o \"referente a\"."
+      : "Para guardar, preencha o nome do cliente e o valor recebido.";
     erroRecibo.hidden = false;
-    return;
+    return false;
   }
-  if (!window.jspdf) { erroRecibo.textContent = "Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo."; erroRecibo.hidden = false; return; }
-  // "Guardar no documento" desmarcado: só baixa o PDF, como antes
-  if (!document.querySelector("#recibo-guardar").checked) return gerarRecibo();
-  botao.disabled = true;
+  if (pdf && !window.jspdf) { erroRecibo.textContent = "Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo."; erroRecibo.hidden = false; return false; }
+  return true;
+}
+const PARTE_CURTA = { total: "valor total", entrada: "entrada", restante: "quitação" };
+// Guarda o recebimento no documento e salva no servidor; com pdf, baixa o recibo também.
+// Os dois botões ficam parados enquanto salva (um toque duplo não guarda duas vezes)
+async function guardarRecibo({ pdf }) {
+  const botoes = [document.querySelector("#baixar-recibo"), document.querySelector("#guardar-recibo")];
+  botoes.forEach((b) => { b.disabled = true; });
   try {
     // Documento ainda não salvo: salva antes, para o recibo sair com o número que ficou salvo
     if (!form.idServidor.value) await salvarNoServidor({ silencioso: true });
-    registrarRecibo(dadosRecibo());
+    const r = dadosRecibo();
+    const atualizou = registrarRecibo(r);
     atualizar();
     const salvo = await salvarNoServidor({ silencioso: true });
-    await gerarRecibo();
+    if (pdf) await gerarRecibo();
+    const tx = taxaDoRecibo(r);
+    const oQue = pdf ? "Recibo baixado e guardado" : `Recebimento de ${reais.format(r.valor)} (${PARTE_CURTA[r.parte]}) guardado`;
     aviso(salvo
-      ? `Recibo baixado e guardado no ${form.tipo.value.toLowerCase()} nº ${form.numero.value}. ` +
+      ? `${oQue} no ${form.tipo.value.toLowerCase()} nº ${form.numero.value}. ` +
+        (atualizou ? "Ele substituiu o que tinha o mesmo nº, a mesma parte e a mesma data. " : "") +
+        (tx.desconto ? `No cartão ${r.parcelas}x, a taxa da máquina é ${reais.format(tx.desconto)} e entram ${reais.format(tx.liquido)} no caixa. ` : "") +
         textoSaldo(somaRecibos(recibosDaTela()), centavos(totais().total))
-      : "Recibo baixado e guardado neste aparelho, mas não deu para salvar no servidor (sem conexão?). Clique em \"Salvar\" quando a internet voltar.",
+      : `${oQue} neste aparelho, mas não deu para salvar no servidor (sem conexão?). Clique em "Salvar" quando a internet voltar.`,
     salvo ? undefined : "");
   } finally {
-    botao.disabled = false;
+    botoes.forEach((b) => { b.disabled = false; });
   }
+}
+document.querySelector("#baixar-recibo").addEventListener("click", () => {
+  if (!conferirRecibo({ pdf: true })) return;
+  // "Guardar no documento" desmarcado: só baixa o PDF, como antes
+  if (!document.querySelector("#recibo-guardar").checked) return gerarRecibo();
+  return guardarRecibo({ pdf: true });
+});
+// "Só guardar": registra a entrada (ou o pagamento) sem baixar o PDF
+document.querySelector("#guardar-recibo").addEventListener("click", () => {
+  if (conferirRecibo({ pdf: false })) guardarRecibo({ pdf: false });
 });
 
 /* ---------- Pedido vindo do simulador do site (link #i=...) ---------- */
@@ -2119,33 +2193,48 @@ async function abrirSalvo(id, totalSalvo) {
   }
   window.scrollTo({ top: 0 });
 }
-/* Link #doc=<id>: abre um documento salvo já no recibo do que falta.
-   É o botão "Quitar no gerador" do EddFinança (Quem me deve). */
-const lerDocDoLink = () => (location.hash.match(/^#doc=([A-Za-z0-9_-]{1,40})$/) || [])[1] || "";
+/* Links do EddFinança (Quem me deve): #doc=<id> é o "Quitar no gerador" (abre já no recibo do que falta)
+   e #entrada=<id> é o "Registrar entrada" (abre no recibo de entrada, para escrever quanto recebeu). */
+const lerDocDoLink = () => {
+  const m = location.hash.match(/^#(doc|entrada)=([A-Za-z0-9_-]{1,40})$/);
+  return m ? { id: m[2], entrada: m[1] === "entrada" } : null;
+};
 async function abrirDocDoLink() {
-  const id = lerDocDoLink();
-  if (!id) return;
+  const link = lerDocDoLink();
+  if (!link) return;
   history.replaceState(null, "", location.pathname);
+  await abrirParaReceber(link.id, { entrada: link.entrada, eddfin: true });
+}
+/* Abre um documento salvo já no bloco do recibo. Com entrada (e nada recebido ainda): recibo de entrada,
+   com o valor para escrever. Sem: recibo do que falta, com valor, número, data e "referente a" automáticos.
+   Também é o "Registrar entrada" / "Registrar pagamento" da lista "Falta receber" da aba Financeiro. */
+async function abrirParaReceber(id, { entrada = false, eddfin = false } = {}) {
   const salvo = resumoPorId.get(id);
   await abrirSalvo(id, salvo && salvo.total);
   if (form.idServidor.value !== id) return; // não abriu: o aviso do erro já está na tela
   const total = centavos(totais().total), recebido = somaRecibos(recibosDaTela());
   const doc = `${form.tipo.value} nº ${form.numero.value}`;
+  const depois = eddfin ? ` Depois, toque em "Enviar ao EddFinança", na aba Financeiro do painel.` : "";
   // Total diferente do salvo: fica o aviso de conferir os valores (do abrirSalvo), que vale mais
   const conferir = salvo && salvo.total && Math.abs(total - salvo.total) > 0.01;
+  const deEntrada = entrada && recebido <= 0;
   if (total && recebido >= total - 0.005) {
-    if (!conferir) aviso(`${doc} já está pago por completo. Para o EddFinança ficar igual, use "Enviar ao EddFinança" na aba Financeiro do painel.`);
+    if (!conferir) aviso(`${doc} já está pago por completo.` + (eddfin ? ` Para o EddFinança ficar igual, use "Enviar ao EddFinança" na aba Financeiro do painel.` : ""));
   } else {
-    // Recibo do que falta, com valor, número, data e "referente a" automáticos
-    form.reciboParte.value = recebido > 0 ? "restante" : "total";
+    form.reciboParte.value = deEntrada ? "entrada" : recebido > 0 ? "restante" : "total";
     ["reciboValor", "reciboNumero", "reciboData", "reciboRef"].forEach((n) => { form[n].value = ""; });
     atualizar();
     if (!conferir) {
-      aviso(`${doc} aberto pelo EddFinança, já com o recibo de ${reais.format(dadosRecibo().valor)}. ` +
-        `Toque em "Baixar recibo" e depois em "Enviar ao EddFinança", na aba Financeiro do painel.`);
+      aviso(deEntrada
+        ? `${doc} aberto para registrar a entrada. Escreva quanto recebeu e a forma de pagamento, e toque em "Só guardar" ` +
+          `(ou em "Baixar recibo", para ter o PDF).` + depois
+        : `${doc} aberto${eddfin ? " pelo EddFinança" : ""}, já com o recibo ${recebido > 0 ? "do que falta" : "do valor total"} ` +
+          `(${reais.format(dadosRecibo().valor)}). Confira o valor e a forma de pagamento e toque em "Baixar recibo" (ou em "Só guardar").` + depois);
     }
   }
   document.querySelector("#bloco-recibo").scrollIntoView({ block: "start" });
+  // Entrada: o valor é o que o cliente deu, então o cursor já vai para ele
+  if (deEntrada && form.reciboValor) form.reciboValor.focus({ preventScroll: true });
 }
 window.addEventListener("hashchange", () => { if (iniciado && lerDocDoLink()) abrirDocDoLink(); });
 // Copia um orçamento salvo para um novo, com o próximo número e a data de hoje. O original não muda
