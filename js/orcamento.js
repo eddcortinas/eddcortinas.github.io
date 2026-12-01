@@ -1445,9 +1445,8 @@ function resumoPara(dados, total) {
   return { numero: c.numero, tipo: c.tipo, cliente: c.cliente, bairro: c.bairro, data: c.data, total };
 }
 
-/* Proteção: um orçamento salvo que está na tela e recebe outro cliente por cima vira um orçamento NOVO.
-   Antes, salvar (ou baixar o PDF) gravava o novo cliente no lugar do antigo, e o antigo sumia da lista.
-   Só corrigir ou completar o nome do cliente continua no MESMO orçamento (não cria outro documento). */
+/* Nome do cliente do orçamento salvo que está na tela. Mudar o nome NÃO cria outro documento:
+   salvar atualiza o mesmo. Documento novo só em "Copiar" e em "Novo orçamento". */
 const nomeSimples = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 let resumoPorId = new Map();
 function clienteDoSalvo() {
@@ -1470,20 +1469,10 @@ function trocouCliente() {
   if (!form.idServidor.value) return false;
   return !mesmoNome(clienteDoSalvo(), form.cliente.value);
 }
-// Se trocou o cliente, separa do antigo: id novo e (se o número não foi mexido) número novo. Devolve o nome antigo.
-// O nome mudou de verdade? Pergunta antes: pode ser só uma correção do nome (aí atualiza o mesmo orçamento).
+// Salvar sempre atualiza o MESMO documento, mesmo com o nome do cliente mudado.
+// Documento novo só nasce em "Copiar" e em "Novo orçamento". Devolve "" (nada foi separado)
 function separarSeTrocouCliente() {
-  if (!trocouCliente()) return "";
-  const antigo = clienteDoSalvo().trim();
-  const doc = form.tipo.value.toLowerCase();
-  const outro = confirm(`O cliente deste ${doc} era "${antigo}" e agora está "${form.cliente.value.trim()}".\n\n` +
-    `OK: é OUTRO cliente. Salva como ${doc} novo e o de ${antigo} continua salvo.\n` +
-    `Cancelar: é o MESMO cliente, só corrigi o nome. Atualiza este ${doc}.`);
-  if (!outro) return "";
-  const numAntigo = form.numeroSalvo.value || (resumoPorId.get(form.idServidor.value) || {}).numero || "";
-  if (!numAntigo || form.numero.value.trim() === String(numAntigo).trim()) form.numero.value = "";
-  form.idServidor.value = "";
-  return antigo;
+  return "";
 }
 function marcarSalvo() {
   form.clienteSalvo.value = form.cliente.value.trim();
