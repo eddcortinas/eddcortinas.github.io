@@ -1454,20 +1454,12 @@ function clienteDoSalvo() {
   const o = resumoPorId.get(form.idServidor.value);
   return o ? o.cliente || "" : "";
 }
-// Palavras do nome sem acento, pontuação e "da/de/do/dos/das/e": "Maria da Silva." -> ["maria", "silva"]
-const LIGACOES = new Set(["da", "de", "do", "das", "dos", "e"]);
-const palavrasDoNome = (v) => nomeSimples(v).replace(/[^a-z0-9 ]/g, " ").split(" ").filter((p) => p && !LIGACOES.has(p));
-// Mesmo cliente com o nome completado, encurtado ou corrigido ("Maria" -> "Maria da Silva",
-// "Maria Silva" -> "Maria da Silva Santos"): todas as palavras do nome menor estão no maior
-function mesmoNome(a, b) {
-  const pa = palavrasDoNome(a), pb = palavrasDoNome(b);
-  if (!pa.length || !pb.length) return true;
-  const [menor, maior] = pa.length <= pb.length ? [pa, pb] : [pb, pa];
-  return menor.every((p) => maior.includes(p)) || maior.join(" ").includes(menor.join(" "));
-}
 function trocouCliente() {
   if (!form.idServidor.value) return false;
-  return !mesmoNome(clienteDoSalvo(), form.cliente.value);
+  const antigo = nomeSimples(clienteDoSalvo());
+  const atual = nomeSimples(form.cliente.value);
+  // Só completou ou encurtou o nome ("Maria" -> "Maria Silva"): é o mesmo cliente
+  return !!antigo && !!atual && !antigo.includes(atual) && !atual.includes(antigo);
 }
 // Salvar sempre atualiza o MESMO documento, mesmo com o nome do cliente mudado.
 // Documento novo só nasce em "Copiar" e em "Novo orçamento". Devolve "" (nada foi separado)
