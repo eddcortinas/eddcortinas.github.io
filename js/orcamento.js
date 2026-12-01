@@ -1446,7 +1446,8 @@ function resumoPara(dados, total) {
 }
 
 /* Proteção: um orçamento salvo que está na tela e recebe outro cliente por cima vira um orçamento NOVO.
-   Antes, salvar (ou baixar o PDF) gravava o novo cliente no lugar do antigo, e o antigo sumia da lista. */
+   Antes, salvar (ou baixar o PDF) gravava o novo cliente no lugar do antigo, e o antigo sumia da lista.
+   Só corrigir ou completar o nome do cliente continua no MESMO orçamento (não cria outro documento). */
 const nomeSimples = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 let resumoPorId = new Map();
 function clienteDoSalvo() {
@@ -1454,17 +1455,31 @@ function clienteDoSalvo() {
   const o = resumoPorId.get(form.idServidor.value);
   return o ? o.cliente || "" : "";
 }
+// Palavras do nome sem acento, pontuação e "da/de/do/dos/das/e": "Maria da Silva." -> ["maria", "silva"]
+const LIGACOES = new Set(["da", "de", "do", "das", "dos", "e"]);
+const palavrasDoNome = (v) => nomeSimples(v).replace(/[^a-z0-9 ]/g, " ").split(" ").filter((p) => p && !LIGACOES.has(p));
+// Mesmo cliente com o nome completado, encurtado ou corrigido ("Maria" -> "Maria da Silva",
+// "Maria Silva" -> "Maria da Silva Santos"): todas as palavras do nome menor estão no maior
+function mesmoNome(a, b) {
+  const pa = palavrasDoNome(a), pb = palavrasDoNome(b);
+  if (!pa.length || !pb.length) return true;
+  const [menor, maior] = pa.length <= pb.length ? [pa, pb] : [pb, pa];
+  return menor.every((p) => maior.includes(p)) || maior.join(" ").includes(menor.join(" "));
+}
 function trocouCliente() {
   if (!form.idServidor.value) return false;
-  const antigo = nomeSimples(clienteDoSalvo());
-  const atual = nomeSimples(form.cliente.value);
-  // Só completou ou encurtou o nome ("Maria" -> "Maria Silva"): é o mesmo cliente
-  return !!antigo && !!atual && !antigo.includes(atual) && !atual.includes(antigo);
+  return !mesmoNome(clienteDoSalvo(), form.cliente.value);
 }
-// Se trocou o cliente, separa do antigo: id novo e (se o número não foi mexido) número novo. Devolve o nome antigo
+// Se trocou o cliente, separa do antigo: id novo e (se o número não foi mexido) número novo. Devolve o nome antigo.
+// O nome mudou de verdade? Pergunta antes: pode ser só uma correção do nome (aí atualiza o mesmo orçamento).
 function separarSeTrocouCliente() {
   if (!trocouCliente()) return "";
   const antigo = clienteDoSalvo().trim();
+  const doc = form.tipo.value.toLowerCase();
+  const outro = confirm(`O cliente deste ${doc} era "${antigo}" e agora está "${form.cliente.value.trim()}".\n\n` +
+    `OK: é OUTRO cliente. Salva como ${doc} novo e o de ${antigo} continua salvo.\n` +
+    `Cancelar: é o MESMO cliente, só corrigi o nome. Atualiza este ${doc}.`);
+  if (!outro) return "";
   const numAntigo = form.numeroSalvo.value || (resumoPorId.get(form.idServidor.value) || {}).numero || "";
   if (!numAntigo || form.numero.value.trim() === String(numAntigo).trim()) form.numero.value = "";
   form.idServidor.value = "";
