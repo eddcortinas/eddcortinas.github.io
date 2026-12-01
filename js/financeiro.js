@@ -275,7 +275,9 @@
         tel: extra.telefone, v: centavos(o.total), s: o.status || "Orçamento", dt: extra.data, pv: extra.previsao, r, falta,
       });
     });
-    return { app: "gerador-edd", v: 1, em: new Date().toISOString(), de, docs };
+    // nome e g: de qual loja veio e o endereço deste gerador (o "Quitar no gerador" do EddFinança volta para cá)
+    const nome = typeof EMPRESA !== "undefined" && EMPRESA.nome ? String(EMPRESA.nome) : "";
+    return { app: "gerador-edd", v: 1, em: new Date().toISOString(), de, nome, g: location.origin + location.pathname, docs };
   }
   // Texto -> base64 que pode ir no endereço (com acentos, em pedaços para não estourar com listas grandes)
   function base64url(texto) {
