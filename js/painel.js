@@ -1,8 +1,11 @@
 /* =========================================================
    EDD Cortinas — menu e painel do gerador de orçamento
-   - Menu lateral e troca de telas: Painel, Gerador, Orçamentos e Clientes
-   - Painel "Comercial": cartões do mês (pedidos, orçamentos e convertidos) e gráfico do ano
+   - Menu lateral claro com a logo (clicar na logo volta para o Painel) e troca de telas
+   - Painel "Comercial": saudação, cartões do mês (clicar abre a lista daquele mês),
+     gráfico do ano em colunas, últimos documentos e produção agora
    - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado)
+   - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
+     { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }) }
    - Clientes: cadastro tirado dos orçamentos e pedidos salvos
    Os números vêm da mesma lista de "Meus orçamentos" (js/orcamento.js: orcamentosSalvos,
    clientes, mesDe, nomeMes, api...). Este arquivo carrega antes do gerador e só usa essas
@@ -14,8 +17,10 @@
   const botaoMenu = document.querySelector("#abrir-menu");
   const fundoMenu = document.querySelector("#menu-fundo");
   const telaPainel = document.querySelector("#tela-painel");
+  const caixaAbas = document.querySelector(".abas");
   const areaGrafico = document.querySelector("#grafico-area");
   const caixaTabela = document.querySelector("#grafico-tabela");
+  const caixaListaMes = document.querySelector("#lista-mes");
   const selMes = document.querySelector("#painel-mes");
   const selDono = document.querySelector("#painel-dono");
   const botaoAtualizar = document.querySelector("#painel-atualizar");
@@ -23,15 +28,22 @@
   const botaoBaixar = document.querySelector("#grafico-baixar");
   const buscaClientesTela = document.querySelector("#busca-clientes");
   const telaCelular = window.matchMedia("(max-width: 900px)");
+  const telaEstreita = window.matchMedia("(max-width: 760px)");
   const CHAVE_TELA = "edd-orcamento-tela";
-  const CHAVE_MENU = "edd-orcamento-menu-largo";
+  const CHAVE_MENU = "edd-orcamento-menu-estreito";
   const TELAS = ["painel", "orcamento", "lista", "clientes"];
+  const TITULOS = { painel: "Painel", orcamento: "Gerador de orçamento", lista: "Orçamentos", clientes: "Clientes" };
+  const ABAS_FIXAS = ["comercial", "producao"];
+  // Registro das outras abas do painel (pode ter sido criado antes deste arquivo carregar)
+  window.painelAbas = window.painelAbas || {};
 
   let telaAtual = "";
   let aba = "comercial";
   let mesPainel = "";      // "2026-11" (o mês dos cartões e do destaque no gráfico)
   let donoPainel = "";     // "" = todos
   let mesesPainel = [];    // meses que aparecem na escolha de mês
+  let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
+  let nomeUsuario = "";
   let verTabela = false;
   let grafico = null;      // { ano, dados, ate, sel } do último desenho
   let larguraGrafico = 0;
@@ -40,28 +52,29 @@
 
   /* ---------- Menu lateral ---------- */
   const menuAberto = () => app.classList.contains("menu-aberto");
+  function marcarBotaoMenu() {
+    const celular = telaCelular.matches;
+    botaoMenu.setAttribute("aria-expanded", String(celular ? menuAberto() : !app.classList.contains("menu-estreito")));
+    botaoMenu.setAttribute("aria-label", celular ? "Abrir ou fechar o menu" : "Recolher ou mostrar o menu");
+  }
   function abrirMenu(abrir) {
     if (!telaCelular.matches) abrir = false;
     app.classList.toggle("menu-aberto", abrir);
     fundoMenu.hidden = !abrir;
-    if (telaCelular.matches) botaoMenu.setAttribute("aria-expanded", String(abrir));
+    marcarBotaoMenu();
   }
-  try { if (localStorage.getItem(CHAVE_MENU)) app.classList.add("menu-largo"); } catch (e) {}
-  function marcarBotaoMenu() {
-    botaoMenu.setAttribute("aria-expanded", String(telaCelular.matches ? menuAberto() : app.classList.contains("menu-largo")));
-    botaoMenu.setAttribute("aria-label", telaCelular.matches ? "Abrir ou fechar o menu" : "Mostrar ou esconder o nome dos itens do menu");
-  }
+  try { if (localStorage.getItem(CHAVE_MENU)) app.classList.add("menu-estreito"); } catch (e) {}
   marcarBotaoMenu();
   botaoMenu.addEventListener("click", () => {
     if (telaCelular.matches) return abrirMenu(!menuAberto());
-    // Computador: menu estreito (ícone com o nome embaixo) ou largo (nome ao lado)
-    const largo = !app.classList.contains("menu-largo");
-    app.classList.toggle("menu-largo", largo);
-    try { localStorage.setItem(CHAVE_MENU, largo ? "1" : ""); } catch (e) {}
+    // Computador: menu com o nome dos itens ou recolhido (só os ícones)
+    const estreito = !app.classList.contains("menu-estreito");
+    app.classList.toggle("menu-estreito", estreito);
+    try { localStorage.setItem(CHAVE_MENU, estreito ? "1" : ""); } catch (e) {}
     marcarBotaoMenu();
   });
   fundoMenu.addEventListener("click", () => abrirMenu(false));
-  telaCelular.addEventListener("change", () => { abrirMenu(false); marcarBotaoMenu(); });
+  telaCelular.addEventListener("change", () => abrirMenu(false));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && menuAberto()) { abrirMenu(false); botaoMenu.focus(); }
   });
@@ -70,14 +83,16 @@
   document.querySelectorAll(".menu__item:not([data-tela])").forEach((b) => b.addEventListener("click", () => abrirMenu(false)));
   // Saiu: quem entrar de novo começa pelo painel
   document.querySelector("#sair").addEventListener("click", () => { try { sessionStorage.removeItem(CHAVE_TELA); } catch (e) {} });
+  // Atalhos (a logo volta para o Painel; "Ver todos", "Abrir"...)
   document.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.ir === "lista") abrirListaCom();
     else irPara(b.dataset.ir);
   }));
 
+  const ehAba = (nome) => ABAS_FIXAS.includes(nome) || !!(nome && window.painelAbas[nome]);
   function irPara(destino) {
-    if (destino === "producao") return mostrarTela("painel", { aba: "producao" });
     if (destino === "painel") return mostrarTela("painel", { aba: "comercial" });
+    if (ehAba(destino)) return mostrarTela("painel", { aba: destino });
     if (destino === "recibo") {
       mostrarTela("orcamento", { rolar: false });
       document.querySelector("#bloco-recibo").scrollIntoView({ block: "start" });
@@ -89,9 +104,11 @@
   /* ---------- Troca de tela ---------- */
   function mostrarTela(nome, { aba: novaAba, rolar = true } = {}) {
     if (!TELAS.includes(nome)) nome = "painel";
-    if (novaAba) aba = novaAba === "producao" ? "producao" : "comercial";
+    sincronizarAbas();
+    if (novaAba) aba = ehAba(novaAba) ? novaAba : "comercial";
     document.querySelectorAll("[data-tela-corpo]").forEach((s) => { s.hidden = s.dataset.telaCorpo !== nome; });
     telaAtual = nome;
+    document.querySelector("#topo-titulo").textContent = TITULOS[nome];
     marcarMenu();
     abrirMenu(false);
     if (nome === "painel") { mostrarAba(aba); garantirDados(); }
@@ -101,7 +118,7 @@
   }
   // Item do menu marcado e tela guardada (recarregar a página volta para a mesma tela)
   function marcarMenu() {
-    const marcado = telaAtual === "painel" && aba === "producao" ? "producao" : telaAtual;
+    const marcado = telaAtual === "painel" && aba !== "comercial" && document.querySelector(`.menu [data-tela="${aba}"]`) ? aba : telaAtual;
     document.querySelectorAll(".menu [data-tela]").forEach((b) => {
       if (b.dataset.tela === marcado) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
@@ -113,16 +130,27 @@
     let t = "";
     try { t = sessionStorage.getItem(CHAVE_TELA) || ""; } catch (e) {}
     if (lerPedidoDoLink()) t = "orcamento";
-    if (t === "producao") mostrarTela("painel", { aba: "producao" });
+    sincronizarAbas();
+    if (t && t !== "painel" && ehAba(t)) mostrarTela("painel", { aba: t });
     else mostrarTela(t || "painel");
   }
-  // Nome de quem entrou, no topo e no menu do celular
+  // Quem entrou: nome e iniciais no menu; primeiro nome na saudação do painel
   function mostrarUsuario(adm, usuario) {
-    document.querySelectorAll(".usuario-nome").forEach((e) => {
-      e.textContent = usuario || "";
-      e.style.textTransform = adm ? "" : "none";
-    });
-    document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = adm ? "· Administrador" : ""; });
+    nomeUsuario = usuario || "";
+    document.querySelectorAll(".usuario-nome").forEach((e) => { e.textContent = nomeUsuario; });
+    document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = adm ? "Administrador" : ""; });
+    document.querySelectorAll("[data-iniciais]").forEach((e) => { e.textContent = iniciais(nomeUsuario); });
+  }
+  const partesDoNome = (u) => String(u || "").split("@")[0].split(/[._\-\s]+/).filter(Boolean);
+  // "edduardo" -> "Edduardo"; "ana.vendas@exemplo.com" -> "Ana"
+  function primeiroNome(u) {
+    const p = partesDoNome(u)[0] || "";
+    return p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : "";
+  }
+  function iniciais(u) {
+    const p = partesDoNome(u);
+    if (!p.length) return "";
+    return (p[0][0] + (p[1] ? p[1][0] : p[0][1] || "")).toUpperCase();
   }
   // Recado na tela que está aberta
   function avisoTela(texto, ok) {
@@ -133,12 +161,14 @@
     alvo.style.color = ok ? "#1f6b33" : "";
     alvo.hidden = !texto;
   }
-  // Abre "Meus orçamentos" já filtrado (ex.: os documentos de um cliente)
-  function abrirListaCom({ busca = "", status = "", tipo = "" } = {}) {
+  // Abre "Meus orçamentos" já filtrado (ex.: os documentos de um cliente, os pedidos de um mês)
+  function abrirListaCom({ busca = "", status = "", tipo = "", mes = "" } = {}) {
     document.querySelector("#busca-orc").value = busca;
     document.querySelector("#filtro-status").value = status;
     document.querySelector("#filtro-tipo").value = tipo;
-    document.querySelector("#filtro-mes").value = "";
+    const filtroMes = document.querySelector("#filtro-mes");
+    if (mes && ![...filtroMes.options].some((o) => o.value === mes)) filtroMes.add(new Option(nomeMes(mes), mes));
+    filtroMes.value = mes;
     document.querySelector("#ver-arquivados").checked = false;
     mostrarTela("lista");
   }
@@ -169,6 +199,9 @@
     .filter((o) => !o.arquivado && (!donoPainel || o.dono === donoPainel));
   const STATUS_CONVERTIDO = ["Aprovado", "Em produção", "Pronto", "Instalado"];
   const somaTotais = (lista) => lista.reduce((t, o) => t + (Number(o.total) || 0), 0);
+  const dataDoc = (o) => o.data || String(o.atualizado || "").slice(0, 10);
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const minuscula = (t) => t.replace(/^./, (c) => c.toLowerCase());
   const mesHoje = () => hoje().slice(0, 7);
   const doisDigitos = (n) => String(n).padStart(2, "0");
   function somarMes(mes, n) {
@@ -178,17 +211,21 @@
   }
   // "Novembro" no ano de hoje; "Novembro de 2025" em outro ano
   const rotuloMes = (mes) => (mes.slice(0, 4) === mesHoje().slice(0, 4) ? nomeMes(mes).replace(/ de \d{4}$/, "") : nomeMes(mes));
-  // Pedidos, orçamentos e orçamentos convertidos (aprovados) de um mês: quantidade e valor
-  function numerosDoMes(docs, mes) {
+  // Documentos de um mês: pedidos, orçamentos ou orçamentos convertidos (aprovados)
+  function docsDaLista(docs, mes, chave) {
     const doMes = docs.filter((o) => mesDe(o) === mes);
-    const ped = doMes.filter((o) => o.tipo === "Pedido");
+    if (chave === "ped") return doMes.filter((o) => o.tipo === "Pedido");
     const orc = doMes.filter((o) => o.tipo !== "Pedido");
-    const conv = orc.filter((o) => STATUS_CONVERTIDO.includes(o.status));
-    return {
-      ped: { qtd: ped.length, valor: somaTotais(ped) },
-      orc: { qtd: orc.length, valor: somaTotais(orc) },
-      conv: { qtd: conv.length, valor: somaTotais(conv) },
-    };
+    return chave === "conv" ? orc.filter((o) => STATUS_CONVERTIDO.includes(o.status)) : orc;
+  }
+  // Quantidade e valor de cada um no mês
+  function numerosDoMes(docs, mes) {
+    const n = {};
+    ["ped", "orc", "conv"].forEach((k) => {
+      const l = docsDaLista(docs, mes, k);
+      n[k] = { qtd: l.length, valor: somaTotais(l) };
+    });
+    return n;
   }
 
   // Redesenha o que estiver aberto (o gerador chama depois de buscar a lista no servidor)
@@ -197,14 +234,27 @@
     if (telaAtual === "clientes") desenharClientes();
   }
   function desenharPainel() {
+    sincronizarAbas();
     montarFiltros();
     const docs = docsDoPainel();
+    desenharCabeca(docs);
     if (aba === "comercial") {
       desenharCartoes(docs);
+      desenharListaMes(docs);
       desenharGrafico(docs);
       desenharUltimos(docs);
-    } else {
+      desenharAgora(docs);
+    } else if (aba === "producao") {
       desenharProducao(docs);
+    } else {
+      const registro = window.painelAbas[aba];
+      const secao = document.querySelector(`[data-painel-aba="${aba}"]`);
+      try {
+        if (registro && typeof registro.desenhar === "function") registro.desenhar(docs, { mes: mesPainel, dono: donoPainel, secao, carregado: salvosCarregados });
+      } catch (e) {
+        console.error(e);
+        avisoTela("Não foi possível mostrar esta parte do painel agora.");
+      }
     }
   }
 
@@ -233,58 +283,111 @@
       selDono.dataset.chave = chaveDonos;
     }
     selDono.value = donoPainel;
-    document.querySelector("#campo-painel-mes").hidden = aba !== "comercial";
+    document.querySelector("#campo-painel-mes").hidden = aba === "producao";
   }
   selMes.addEventListener("change", () => { mesPainel = selMes.value; desenharPainel(); });
   selDono.addEventListener("change", () => { donoPainel = selDono.value; desenharPainel(); });
 
-  // Abas Comercial e Produção (setas do teclado também trocam)
+  /* ---------- Abas (Comercial, Produção e as registradas) ---------- */
+  // Mostra o botão da aba (e o item do menu, se tiver) de cada aba registrada; cria o que faltar
+  function sincronizarAbas() {
+    Object.keys(window.painelAbas).forEach((nome) => {
+      if (ABAS_FIXAS.includes(nome) || !/^[a-z0-9-]+$/.test(nome)) return;
+      const registro = window.painelAbas[nome] || {};
+      let botaoAba = caixaAbas.querySelector(`.aba[data-aba="${nome}"]`);
+      if (!botaoAba) {
+        botaoAba = document.createElement("button");
+        botaoAba.type = "button";
+        botaoAba.className = "aba";
+        botaoAba.id = `aba-${nome}`;
+        botaoAba.dataset.aba = nome;
+        botaoAba.setAttribute("role", "tab");
+        botaoAba.setAttribute("aria-controls", `painel-${nome}`);
+        botaoAba.setAttribute("aria-selected", "false");
+        botaoAba.textContent = registro.titulo || nome[0].toUpperCase() + nome.slice(1);
+        caixaAbas.appendChild(botaoAba);
+      }
+      if (!telaPainel.querySelector(`[data-painel-aba="${nome}"]`)) {
+        const secao = document.createElement("section");
+        secao.className = "painel__aba";
+        secao.id = `painel-${nome}`;
+        secao.dataset.painelAba = nome;
+        secao.setAttribute("role", "tabpanel");
+        secao.setAttribute("aria-labelledby", `aba-${nome}`);
+        secao.hidden = true;
+        telaPainel.appendChild(secao);
+      }
+      botaoAba.hidden = false;
+      const item = document.querySelector(`.menu [data-tela="${nome}"]`);
+      if (item) item.hidden = false;
+    });
+  }
   function mostrarAba(nome) {
-    aba = nome === "producao" ? "producao" : "comercial";
-    document.querySelectorAll(".aba").forEach((b) => {
+    aba = ehAba(nome) ? nome : "comercial";
+    caixaAbas.querySelectorAll(".aba").forEach((b) => {
       const sim = b.dataset.aba === aba;
       b.setAttribute("aria-selected", String(sim));
       b.tabIndex = sim ? 0 : -1;
     });
-    document.querySelector("#painel-comercial").hidden = aba !== "comercial";
-    document.querySelector("#painel-producao").hidden = aba !== "producao";
-    document.querySelector("#campo-painel-mes").hidden = aba !== "comercial";
+    telaPainel.querySelectorAll("[data-painel-aba]").forEach((s) => { s.hidden = s.dataset.painelAba !== aba; });
+    document.querySelector("#campo-painel-mes").hidden = aba === "producao";
     marcarMenu();
   }
-  document.querySelectorAll(".aba").forEach((b) => {
-    b.addEventListener("click", () => mostrarTela("painel", { aba: b.dataset.aba, rolar: false }));
-    b.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      const outra = document.querySelector(`.aba:not([data-aba="${b.dataset.aba}"])`);
-      mostrarTela("painel", { aba: outra.dataset.aba, rolar: false });
-      outra.focus();
-    });
+  caixaAbas.addEventListener("click", (e) => {
+    const b = e.target.closest(".aba");
+    if (b) mostrarTela("painel", { aba: b.dataset.aba, rolar: false });
+  });
+  // Setas do teclado passam para a aba ao lado
+  caixaAbas.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const visiveis = [...caixaAbas.querySelectorAll(".aba:not([hidden])")];
+    const i = visiveis.findIndex((b) => b.dataset.aba === aba);
+    if (i < 0) return;
+    e.preventDefault();
+    const outra = visiveis[(i + (e.key === "ArrowRight" ? 1 : -1) + visiveis.length) % visiveis.length];
+    mostrarTela("painel", { aba: outra.dataset.aba, rolar: false });
+    outra.focus();
   });
 
-  /* ---------- Cartões do mês ---------- */
-  function desenharCartoes(docs) {
-    const n = numerosDoMes(docs, mesPainel);
-    const pronto = salvosCarregados;
-    const por = (id, texto) => { document.querySelector(id).textContent = texto; };
-    document.querySelectorAll("[data-kpi-mes]").forEach((e) => { e.textContent = rotuloMes(mesPainel); });
-    por("#kpi-ped-valor", pronto ? reais.format(n.ped.valor) : "-");
-    por("#kpi-ped-qtd", `QTD ${pronto ? n.ped.qtd : "-"}`);
-    por("#kpi-orc-valor", pronto ? reais.format(n.orc.valor) : "-");
-    por("#kpi-orc-qtd", `QTD ${pronto ? n.orc.qtd : "-"}`);
-    por("#kpi-conv-qtd", pronto ? String(n.conv.qtd) : "-");
-    const pct = n.orc.qtd ? Math.round((n.conv.qtd / n.orc.qtd) * 100) : 0;
-    por("#kpi-conv-sub", !pronto || !n.orc.qtd ? "Orçamentos aprovados"
-      : `${n.conv.qtd === 1 ? "Orçamento aprovado" : "Orçamentos aprovados"} (${pct}%) · ${reais.format(n.conv.valor)}`);
+  /* ---------- Saudação e resumo ---------- */
+  const FORMATO_DIA = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  function saudacao() {
+    const h = new Date().getHours();
+    return h >= 5 && h < 12 ? "Bom dia" : h >= 12 && h < 18 ? "Boa tarde" : "Boa noite";
+  }
+  function forte(conteudo) {
+    const b = document.createElement("strong");
+    b.textContent = conteudo;
+    return b;
+  }
+  function desenharCabeca(docs) {
+    document.querySelector("#painel-data").textContent = FORMATO_DIA.format(new Date());
+    const nome = primeiroNome(nomeUsuario);
+    document.querySelector("#painel-ola").textContent = `${saudacao()}${nome ? `, ${nome}` : ""}.`;
+    const resumo = document.querySelector("#painel-resumo");
+    if (!salvosCarregados) { resumo.textContent = "Carregando os números..."; return; }
+    if (aba === "comercial") {
+      const n = numerosDoMes(docs, mesPainel);
+      const atual = mesPainel === mesHoje();
+      const mesTexto = minuscula(rotuloMes(mesPainel));
+      if (!n.orc.qtd && !n.ped.qtd) { resumo.textContent = `Nenhum pedido ou orçamento em ${mesTexto}${atual ? " ainda" : ""}.`; return; }
+      resumo.replaceChildren(atual ? `Em ${mesTexto}, até agora: ` : `Em ${mesTexto}: `,
+        forte(plural(n.orc.qtd, "orçamento", "orçamentos")), ", ", forte(plural(n.ped.qtd, "pedido", "pedidos")),
+        " e ", forte(plural(n.conv.qtd, "orçamento convertido", "orçamentos convertidos")), ".");
+    } else if (aba === "producao") {
+      const [aProduzir, emProducao, prontos] = contarEtapas(docs);
+      resumo.replaceChildren("Agora: ", forte(`${aProduzir.contados.length} a produzir`), ", ",
+        forte(`${emProducao.contados.length} em produção`), " e ",
+        forte(plural(prontos.contados.length, "pronto", "prontos")), " para instalar.");
+    } else {
+      const registro = window.painelAbas[aba];
+      let t = "";
+      try { t = registro && typeof registro.resumo === "function" ? String(registro.resumo(docs, { mes: mesPainel, dono: donoPainel }) || "") : ""; } catch (e) { t = ""; }
+      resumo.textContent = t;
+    }
   }
 
-  /* ---------- Gráfico do ano (linhas suaves, um ponto por mês) ---------- */
-  const SERIES = [
-    { chave: "ped", nome: "Pedidos", cor: "#6a4ce2", tinta: "#ffffff", um: "pedido", varios: "pedidos" },
-    { chave: "orc", nome: "Orçamentos", cor: "#00b894", tinta: "#1f2523", um: "orçamento", varios: "orçamentos" },
-    { chave: "conv", nome: "Orç. convertidos", cor: "#f47230", tinta: "#1f2523", um: "convertido", varios: "convertidos" },
-  ];
-  const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+  /* ---------- Cartões do mês ---------- */
   const NS = "http://www.w3.org/2000/svg";
   const FONTE = "Manrope, Arial, sans-serif";
   const um = (v) => Math.round(v * 10) / 10;
@@ -299,6 +402,135 @@
     t.textContent = conteudo;
     return t;
   }
+  function icone(id) {
+    const s = el("svg", { class: "ico", "aria-hidden": "true" });
+    el("use", { href: `#${id}` }, s);
+    return s;
+  }
+  // Comparação com o mês anterior: "▲ 2 a mais que outubro"
+  function variacao(alvo, atual, anterior, mesAnterior) {
+    alvo.className = "variacao";
+    if (!salvosCarregados) return alvo.replaceChildren();
+    const dif = atual - anterior;
+    const nome = minuscula(rotuloMes(mesAnterior));
+    if (!dif) return alvo.replaceChildren(`igual a ${nome}`);
+    alvo.classList.add(dif > 0 ? "variacao--sobe" : "variacao--desce");
+    alvo.replaceChildren(icone(dif > 0 ? "i-subiu" : "i-desceu"), `${Math.abs(dif)} a ${dif > 0 ? "mais" : "menos"} que ${nome}`);
+  }
+  // Anel com a porcentagem de orçamentos convertidos
+  function anel(pct) {
+    const s = el("svg", { viewBox: "0 0 44 44", width: 44, height: 44, "aria-hidden": "true" });
+    const r = 18, volta = 2 * Math.PI * r;
+    el("circle", { cx: 22, cy: 22, r, fill: "none", stroke: "#e4e8f3", "stroke-width": 5 }, s);
+    if (pct > 0) {
+      el("circle", {
+        cx: 22, cy: 22, r, fill: "none", stroke: "#0B1D54", "stroke-width": 5, "stroke-linecap": "round",
+        "stroke-dasharray": `${um((volta * Math.min(pct, 100)) / 100)} ${um(volta)}`, transform: "rotate(-90 22 22)",
+      }, s);
+    }
+    texto(`${pct}%`, { x: 22, y: 25.6, "text-anchor": "middle", "font-size": pct >= 100 ? 9 : 10.5, "font-weight": 800, fill: "#1F2523" }, s);
+    return s;
+  }
+  function desenharCartoes(docs) {
+    const n = numerosDoMes(docs, mesPainel);
+    const anterior = somarMes(mesPainel, -1);
+    const a = numerosDoMes(docs, anterior);
+    const pronto = salvosCarregados;
+    const por = (id, t) => { document.querySelector(id).textContent = t; };
+    por("#kpi-ped-valor", pronto ? reais.format(n.ped.valor) : "-");
+    por("#kpi-ped-qtd", pronto ? plural(n.ped.qtd, "pedido", "pedidos") : "-");
+    variacao(document.querySelector("#kpi-ped-var"), n.ped.qtd, a.ped.qtd, anterior);
+    por("#kpi-orc-valor", pronto ? reais.format(n.orc.valor) : "-");
+    por("#kpi-orc-qtd", pronto ? plural(n.orc.qtd, "orçamento", "orçamentos") : "-");
+    variacao(document.querySelector("#kpi-orc-var"), n.orc.qtd, a.orc.qtd, anterior);
+    const pct = n.orc.qtd ? Math.round((n.conv.qtd / n.orc.qtd) * 100) : 0;
+    por("#kpi-conv-qtd", pronto ? String(n.conv.qtd) : "-");
+    por("#kpi-conv-sub", !pronto ? "Orçamentos aprovados" : !n.orc.qtd ? "Nenhum orçamento no mês"
+      : `de ${plural(n.orc.qtd, "orçamento", "orçamentos")} (${pct}%) · ${reais.format(n.conv.valor)}`);
+    document.querySelector("#kpi-conv-anel").replaceChildren(anel(pronto ? pct : 0));
+    document.querySelectorAll(".kpi[data-lista]").forEach((k) => k.setAttribute("aria-expanded", String(k.dataset.lista === listaMes)));
+  }
+  // Clicar num cartão abre (ou fecha) a lista do mês logo abaixo
+  document.querySelectorAll(".kpi[data-lista]").forEach((k) => k.addEventListener("click", () => {
+    const abrir = listaMes !== k.dataset.lista;
+    listaMes = abrir ? k.dataset.lista : "";
+    desenharPainel();
+    if (abrir) caixaListaMes.scrollIntoView({ block: telaEstreita.matches ? "start" : "nearest" });
+  }));
+
+  /* ---------- Lista do mês ---------- */
+  const NOMES_LISTA = {
+    ped: { titulo: "Pedidos do mês", um: "pedido", varios: "pedidos", vazio: "Nenhum pedido", tipo: "Pedido" },
+    orc: { titulo: "Orçamentos do mês", um: "orçamento", varios: "orçamentos", vazio: "Nenhum orçamento", tipo: "Orçamento" },
+    conv: { titulo: "Orçamentos convertidos do mês", um: "orçamento convertido", varios: "orçamentos convertidos", vazio: "Nenhum orçamento convertido", tipo: "Orçamento" },
+  };
+  caixaListaMes.querySelectorAll("[data-lista-tipo]").forEach((c) => c.addEventListener("click", () => {
+    listaMes = c.dataset.listaTipo;
+    desenharPainel();
+  }));
+  document.querySelector("#lista-mes-fechar").addEventListener("click", () => {
+    const cartao = document.querySelector(`.kpi[data-lista="${listaMes}"]`);
+    listaMes = "";
+    desenharPainel();
+    if (cartao) cartao.focus();
+  });
+  document.querySelector("#lista-mes-todos").addEventListener("click", () => {
+    abrirListaCom({ tipo: (NOMES_LISTA[listaMes] || NOMES_LISTA.orc).tipo, mes: mesPainel });
+  });
+  function desenharListaMes(docs) {
+    caixaListaMes.hidden = !listaMes;
+    if (!listaMes) return;
+    const nomes = NOMES_LISTA[listaMes];
+    const lista = docsDaLista(docs, mesPainel, listaMes)
+      .sort((a, b) => dataDoc(b).localeCompare(dataDoc(a)) || String(b.numero || "").localeCompare(String(a.numero || "")));
+    const mesTexto = nomeMes(mesPainel);
+    document.querySelector("#lista-mes-olho").textContent = mesTexto;
+    document.querySelector("#lista-mes-titulo").textContent = nomes.titulo;
+    document.querySelector("#lista-mes-resumo").textContent = !salvosCarregados ? "Carregando..."
+      : lista.length ? `${plural(lista.length, nomes.um, nomes.varios)} · ${reais.format(somaTotais(lista))}` : "";
+    caixaListaMes.querySelectorAll("[data-lista-tipo]").forEach((c) => {
+      c.setAttribute("aria-pressed", String(c.dataset.listaTipo === listaMes));
+      c.querySelector("b").textContent = salvosCarregados ? String(docsDaLista(docs, mesPainel, c.dataset.listaTipo).length) : "-";
+    });
+    const todos = document.querySelector("#lista-mes-todos");
+    todos.textContent = listaMes === "ped" ? "Ver estes pedidos em Orçamentos" : "Ver os orçamentos do mês em Orçamentos";
+    todos.hidden = !salvosCarregados || !lista.length;
+    const ul = document.querySelector("#lista-mes-itens");
+    if (!salvosCarregados) return ul.replaceChildren(itemVazio("Carregando..."));
+    if (!lista.length) return ul.replaceChildren(itemVazio(`${nomes.vazio} em ${minuscula(mesTexto)}.`));
+    ul.replaceChildren(...lista.map((o) => {
+      const li = document.createElement("li");
+      const data = document.createElement("span");
+      data.className = "docs__data";
+      data.textContent = o.data ? dataBR(o.data).slice(0, 5) : "";
+      const tag = etiquetaDoc(o);
+      tag.classList.add("docs__tag");
+      const cliente = document.createElement("span");
+      cliente.className = "docs__cliente";
+      cliente.textContent = o.cliente || "sem nome";
+      const info = [o.bairro, o.dono && o.dono !== usuarioAtual ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · ");
+      if (info) {
+        const small = document.createElement("small");
+        small.textContent = info;
+        cliente.appendChild(small);
+      }
+      const valor = document.createElement("span");
+      valor.className = "docs__valor";
+      valor.textContent = reais.format(o.total || 0);
+      li.append(data, tag, cliente, etiquetaStatus(o.status), valor, botao("Abrir", "btn btn--linha docs__abrir", () => abrirSalvo(o.id, o.total)));
+      return li;
+    }));
+  }
+
+  /* ---------- Gráfico do ano: colunas por mês ----------
+     Coluna azul = orçamentos (a parte escura embaixo são os convertidos); coluna laranja = pedidos.
+     Cores validadas: azul claro + marinho (mesmo tom, claro -> escuro) e laranja da EDD. */
+  const SERIES = [
+    { chave: "orc", nome: "Orçamentos", cor: "#8da2dc", um: "orçamento", varios: "orçamentos" },
+    { chave: "conv", nome: "Convertidos", cor: "#0B1D54", um: "convertido", varios: "convertidos" },
+    { chave: "ped", nome: "Pedidos", cor: "#F7893A", um: "pedido", varios: "pedidos" },
+  ];
+  const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
   const medidor = document.createElement("canvas").getContext("2d");
   function larguraTexto(t, fonte) {
     medidor.font = fonte;
@@ -319,26 +551,12 @@
     for (let v = 0; v <= topo; v += passo) marcas.push(v);
     return { topo, marcas };
   }
-  // Curva suave que não passa do ponto (não cai abaixo de zero entre dois meses)
-  function caminhoSuave(p) {
-    if (!p.length) return "";
-    if (p.length === 1) return `M${um(p[0][0])},${um(p[0][1])}`;
-    const n = p.length, dx = [], m = [];
-    for (let i = 0; i < n - 1; i++) { dx[i] = p[i + 1][0] - p[i][0]; m[i] = (p[i + 1][1] - p[i][1]) / dx[i]; }
-    const t = [m[0]];
-    for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
-    t[n - 1] = m[n - 2];
-    for (let i = 0; i < n - 1; i++) {
-      if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
-      const a = t[i] / m[i], b = t[i + 1] / m[i], s = a * a + b * b;
-      if (s > 9) { const k = 3 / Math.sqrt(s); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
-    }
-    let d = `M${um(p[0][0])},${um(p[0][1])}`;
-    for (let i = 0; i < n - 1; i++) {
-      const h = dx[i] / 3;
-      d += ` C${um(p[i][0] + h)},${um(p[i][1] + t[i] * h)} ${um(p[i + 1][0] - h)},${um(p[i + 1][1] - t[i + 1] * h)} ${um(p[i + 1][0])},${um(p[i + 1][1])}`;
-    }
-    return d;
+  // Coluna com os cantos de cima arredondados (a base fica reta, no zero)
+  function caminhoColuna(x0, y0, w, h, r) {
+    if (h <= 0.5) return "";
+    r = Math.max(0, Math.min(r, w / 2, h));
+    return `M${um(x0)},${um(y0 + h)}V${um(y0 + r)}Q${um(x0)},${um(y0)} ${um(x0 + r)},${um(y0)}` +
+      `H${um(x0 + w - r)}Q${um(x0 + w)},${um(y0)} ${um(x0 + w)},${um(y0 + r)}V${um(y0 + h)}Z`;
   }
 
   function desenharGrafico(docs) {
@@ -348,10 +566,10 @@
     const atual = mesHoje();
     const anoHoje = Number(atual.slice(0, 4));
     const ultimoComDados = dados.reduce((u, d, i) => (d.ped.qtd || d.orc.qtd ? i : u), -1);
-    // Ano de hoje: até o mês atual (os meses que ainda não chegaram ficam sem linha)
+    // Ano de hoje: até o mês atual (os meses que ainda não chegaram ficam vazios)
     const ate = ano < anoHoje ? 11 : ano === anoHoje ? Math.max(Number(atual.slice(5, 7)) - 1, ultimoComDados) : ultimoComDados;
     grafico = { ano, dados, ate, sel };
-    document.querySelector("#grafico-titulo").textContent = `Quantidade de pedidos e orçamentos - ${ano}`;
+    document.querySelector("#grafico-titulo").textContent = `Pedidos e orçamentos em ${ano}`;
     areaGrafico.hidden = verTabela;
     caixaTabela.hidden = !verTabela;
     botaoBaixar.hidden = verTabela;
@@ -362,47 +580,53 @@
     const W = Math.max(300, Math.round(areaGrafico.clientWidth || 0));
     larguraGrafico = W;
     const pequeno = W < 620;
-    const H = pequeno ? 270 : 330;
-    const M = { e: pequeno ? 30 : 42, d: pequeno ? 6 : 16, t: 24, b: 34 };
+    const H = pequeno ? 260 : 320;
+    const M = { e: pequeno ? 28 : 40, d: pequeno ? 4 : 12, t: 26, b: 32 };
     const pw = W - M.e - M.d, ph = H - M.t - M.b, passo = pw / 12;
     const x = (i) => M.e + passo * (i + 0.5);
     const visiveis = dados.slice(0, ate + 1);
-    const maior = Math.max(4, ...visiveis.flatMap((d) => [d.ped.qtd, d.orc.qtd, d.conv.qtd]));
+    const maior = Math.max(4, ...visiveis.flatMap((d) => [d.ped.qtd, d.orc.qtd]));
     const { topo, marcas } = escala(maior);
     const y = (v) => M.t + ph - (v / topo) * ph;
+    const base = y(0);
+    // Largura das colunas e o vão entre a azul e a laranja de cada mês
+    const larg = Math.max(5, Math.min(22, passo * 0.3));
+    const vao = Math.max(2, Math.min(5, passo * 0.07));
+    const xOrc = (i) => x(i) - vao / 2 - larg;
+    const xPed = (i) => x(i) + vao / 2;
 
     const s = el("svg", {
       xmlns: NS, width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0",
-      "aria-label": `Gráfico de linhas com a quantidade de pedidos, orçamentos e orçamentos convertidos por mês em ${ano}. ` +
-        `${nomeMes(mesPainel)}: ${dados[sel].ped.qtd} pedidos, ${dados[sel].orc.qtd} orçamentos e ${dados[sel].conv.qtd} convertidos. Use as setas para mudar o mês.`,
+      "aria-label": `Gráfico de colunas com a quantidade de orçamentos (e quantos foram convertidos) e de pedidos por mês em ${ano}. ` +
+        `${nomeMes(mesPainel)}: ${dados[sel].orc.qtd} orçamentos, ${dados[sel].conv.qtd} convertidos e ${dados[sel].ped.qtd} pedidos. Use as setas para mudar o mês.`,
     });
-    // Faixa clara no mês escolhido
-    el("rect", { x: um(x(sel) - passo / 2 + 2), y: M.t - 16, width: um(Math.max(4, passo - 4)), height: ph + 16 + M.b - 6, rx: 8, fill: "#0B1D54", "fill-opacity": "0.06" }, s);
+    // Faixa areia no mês escolhido
+    el("rect", { x: um(x(sel) - passo / 2 + 2), y: M.t - 20, width: um(Math.max(4, passo - 4)), height: ph + 20 + M.b - 4, rx: 12, fill: "#F4F1EA" }, s);
     // Grade e números do eixo
     marcas.forEach((v) => {
-      el("line", { x1: M.e, x2: W - M.d, y1: um(y(v)), y2: um(y(v)), stroke: v ? "#e6e9ef" : "#c4cad6", "stroke-width": 1 }, s);
-      texto(String(v), { x: M.e - 8, y: um(y(v)) + 4, "text-anchor": "end", "font-size": 11, fill: "#5b6472" }, s);
+      el("line", { x1: M.e, x2: W - M.d, y1: um(y(v)), y2: um(y(v)), stroke: v ? "#ece7dc" : "#cfc8b8", "stroke-width": 1 }, s);
+      texto(String(v), { x: M.e - 8, y: um(y(v)) + 4, "text-anchor": "end", "font-size": 11, fill: "#4d5551" }, s);
     });
     // Nome dos meses (no celular bem estreito, só a inicial)
     MESES_CURTOS.forEach((nome, i) => {
       texto(passo < 30 ? nome[0] : nome, {
         x: um(x(i)), y: H - 10, "text-anchor": "middle", "font-size": 11.5,
-        "font-weight": i === sel ? 800 : 600, fill: i === sel ? "#1f2523" : "#5b6472",
+        "font-weight": i === sel ? 800 : 600, fill: i === sel ? "#0B1D54" : "#4d5551",
       }, s);
     });
-    if (ate >= 0) {
-      SERIES.forEach((serie) => {
-        const pontos = visiveis.map((d, i) => [x(i), y(d[serie.chave].qtd)]);
-        el("path", { d: caminhoSuave(pontos), fill: "none", stroke: serie.cor, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, s);
-      });
-      // Pontos com anel branco (continuam visíveis onde as linhas se cruzam)
-      SERIES.forEach((serie) => {
-        visiveis.forEach((d, i) => el("circle", { cx: um(x(i)), cy: um(y(d[serie.chave].qtd)), r: i === sel ? 5 : 4, fill: serie.cor, stroke: "#ffffff", "stroke-width": 2 }, s));
-      });
-      if (sel <= ate) etiquetas(s, dados[sel], x(sel), y, sel >= 9 ? -1 : 1, M.t, M.t + ph);
-    }
+    visiveis.forEach((d, i) => {
+      // Orçamentos: convertidos (marinho) embaixo e o resto (azul claro) em cima, com 2px de vão
+      const conv = Math.min(d.conv.qtd, d.orc.qtd);
+      if (conv > 0) el("path", { d: caminhoColuna(xOrc(i), y(conv), larg, base - y(conv), d.orc.qtd > conv ? 0 : 4), fill: SERIES[1].cor }, s);
+      if (d.orc.qtd > conv) {
+        const fundo = conv > 0 ? y(conv) - 2 : base;
+        el("path", { d: caminhoColuna(xOrc(i), y(d.orc.qtd), larg, fundo - y(d.orc.qtd), 4), fill: SERIES[0].cor }, s);
+      }
+      if (d.ped.qtd > 0) el("path", { d: caminhoColuna(xPed(i), y(d.ped.qtd), larg, base - y(d.ped.qtd), 4), fill: SERIES[2].cor }, s);
+    });
+    if (sel <= ate) numerosDoMesNoGrafico(s, dados[sel], { cx: x(sel), xo: xOrc(sel) + larg / 2, xp: xPed(sel) + larg / 2, y, base, larg });
     // Linha que acompanha o mouse e área de toque (não vão para a imagem baixada)
-    const guia = el("line", { x1: 0, x2: 0, y1: M.t - 16, y2: M.t + ph, stroke: "#8a93a3", "stroke-width": 1, visibility: "hidden", "data-sem-imagem": "1" }, s);
+    const guia = el("rect", { x: 0, y: M.t - 20, width: um(Math.max(4, passo - 4)), height: ph + 20 + M.b - 4, rx: 12, fill: "none", stroke: "#cfc8b8", "stroke-width": 1.5, visibility: "hidden", "data-sem-imagem": "1" }, s);
     const toque = el("rect", { x: M.e, y: 0, width: pw, height: H, fill: "transparent", "data-sem-imagem": "1", style: "cursor:pointer" }, s);
     const balao = document.createElement("div");
     balao.className = "grafico__balao";
@@ -410,29 +634,28 @@
 
     const mostrarBalao = (i) => {
       if (i > ate) return esconderBalao();
-      guia.setAttribute("x1", um(x(i)));
-      guia.setAttribute("x2", um(x(i)));
-      guia.setAttribute("visibility", "visible");
+      guia.setAttribute("x", um(x(i) - passo / 2 + 2));
+      guia.setAttribute("visibility", i === sel ? "hidden" : "visible");
       const titulo = document.createElement("p");
       titulo.textContent = nomeMes(`${ano}-${doisDigitos(i + 1)}`);
       const lista = document.createElement("ul");
       SERIES.forEach((serie) => {
         const n = dados[i][serie.chave];
         const li = document.createElement("li");
-        const traco = document.createElement("i");
-        traco.style.setProperty("--c", serie.cor);
-        const forte = document.createElement("strong");
-        forte.textContent = `${n.qtd} ${n.qtd === 1 ? serie.um : serie.varios}`;
+        const marca = document.createElement("i");
+        marca.style.setProperty("--c", serie.cor);
+        const qtd = document.createElement("strong");
+        qtd.textContent = `${n.qtd} ${n.qtd === 1 ? serie.um : serie.varios}`;
         const valor = document.createElement("span");
         valor.textContent = reais.format(n.valor);
-        li.append(traco, forte, valor);
+        li.append(marca, qtd, valor);
         lista.appendChild(li);
       });
       balao.replaceChildren(titulo, lista);
       balao.hidden = false;
       const proporcao = areaGrafico.clientWidth / W;
-      let esquerda = x(i) * proporcao + 14;
-      if (esquerda + balao.offsetWidth > areaGrafico.clientWidth) esquerda = x(i) * proporcao - 14 - balao.offsetWidth;
+      let esquerda = (x(i) + passo / 2) * proporcao + 8;
+      if (esquerda + balao.offsetWidth > areaGrafico.clientWidth) esquerda = (x(i) - passo / 2) * proporcao - 8 - balao.offsetWidth;
       balao.style.left = `${Math.max(0, esquerda)}px`;
       balao.style.top = `${M.t}px`;
     };
@@ -444,7 +667,7 @@
     };
     toque.addEventListener("pointermove", (ev) => mostrarBalao(indice(ev)));
     toque.addEventListener("pointerleave", esconderBalao);
-    // Clicar (ou tocar) num mês: os cartões passam a mostrar aquele mês
+    // Clicar (ou tocar) num mês: os cartões (e a lista aberta) passam a mostrar aquele mês
     toque.addEventListener("click", (ev) => {
       const i = indice(ev);
       if (i <= ate) { mesPainel = `${ano}-${doisDigitos(i + 1)}`; desenharPainel(); }
@@ -461,26 +684,21 @@
     if (tinhaFoco) s.focus();
   }
 
-  // Número de cada linha no mês escolhido, numa etiqueta ao lado do ponto (sem encostar uma na outra)
-  function etiquetas(s, d, cx, y, lado, minimo, maximo) {
-    const ALT = 20;
-    const itens = SERIES.map((serie) => ({ serie, v: d[serie.chave].qtd, cy: y(d[serie.chave].qtd) }))
-      .sort((a, b) => a.cy - b.cy || b.v - a.v);
-    itens.forEach((it, k) => { it.py = k ? Math.max(it.cy, itens[k - 1].py + ALT + 3) : it.cy; });
-    const sobra = itens[itens.length - 1].py - maximo;
-    if (sobra > 0) itens.forEach((it) => { it.py -= sobra; });
-    const falta = minimo - 6 - itens[0].py;
-    if (falta > 0) itens.forEach((it) => { it.py += falta; });
-    itens.forEach((it) => {
-      const conteudo = String(it.v);
-      const w = Math.max(26, Math.ceil(larguraTexto(conteudo, `800 12px ${FONTE}`)) + 16);
-      const px = lado > 0 ? cx + 11 : cx - 11 - w;
-      if (Math.abs(it.py - it.cy) > 2) {
-        el("line", { x1: um(cx + lado * 6), y1: um(it.cy), x2: um(lado > 0 ? px : px + w), y2: um(it.py), stroke: it.serie.cor, "stroke-width": 1 }, s);
-      }
-      el("rect", { x: um(px), y: um(it.py - ALT / 2), width: w, height: ALT, rx: ALT / 2, fill: it.serie.cor, stroke: "#ffffff", "stroke-width": 1.5 }, s);
-      texto(conteudo, { x: um(px + w / 2), y: um(it.py + 4.2), "text-anchor": "middle", "font-size": 12, "font-weight": 800, fill: it.serie.tinta }, s);
-    });
+  // Números do mês escolhido em cima das colunas (e os convertidos dentro da parte escura, se couber)
+  function numerosDoMesNoGrafico(s, d, { cx, xo, xp, y, base, larg }) {
+    const fonte = `800 12px ${FONTE}`;
+    const to = String(d.orc.qtd), tp = String(d.ped.qtd);
+    let yo = y(d.orc.qtd) - 7, yp = y(d.ped.qtd) - 7;
+    let ancoraO = "middle", ancoraP = "middle", xO = xo, xP = xp;
+    const wo = larguraTexto(to, fonte), wp = larguraTexto(tp, fonte);
+    // Muito perto um do outro: afasta para os lados (azul para a esquerda, laranja para a direita)
+    if (Math.abs(yo - yp) < 14 && wo / 2 + wp / 2 + 3 > xp - xo) { ancoraO = "end"; ancoraP = "start"; xO = cx - 2; xP = cx + 2; }
+    texto(to, { x: um(xO), y: um(yo), "text-anchor": ancoraO, "font-size": 12, "font-weight": 800, fill: "#1F2523" }, s);
+    texto(tp, { x: um(xP), y: um(yp), "text-anchor": ancoraP, "font-size": 12, "font-weight": 800, fill: "#1F2523" }, s);
+    const hConv = base - y(Math.min(d.conv.qtd, d.orc.qtd));
+    if (d.conv.qtd && hConv >= 18 && larg >= 15) {
+      texto(String(d.conv.qtd), { x: um(xo), y: um(base - hConv / 2 + 4), "text-anchor": "middle", "font-size": 11, "font-weight": 800, fill: "#ffffff" }, s);
+    }
   }
 
   // Ver os mesmos números em tabela
@@ -490,7 +708,7 @@
     if (ate < 0) { caixaTabela.replaceChildren(paragrafo("grafico__vazio", `Nenhum pedido ou orçamento em ${ano}.`)); return; }
     const tabela = document.createElement("table");
     const cab = tabela.createTHead().insertRow();
-    ["Mês", "Pedidos", "Orçamentos", "Convertidos"].forEach((t) => {
+    ["Mês", ...SERIES.map((serie) => serie.nome)].forEach((t) => {
       const th = document.createElement("th");
       th.scope = "col";
       th.textContent = t;
@@ -542,14 +760,12 @@
     const TOPO = 70;
     const img = el("svg", { xmlns: NS, width: W, height: H + TOPO, viewBox: `0 0 ${W} ${H + TOPO}` });
     el("rect", { width: W, height: H + TOPO, fill: "#ffffff" }, img);
-    texto(`Quantidade de pedidos e orçamentos - ${grafico.ano}`, { x: 16, y: 26, "font-size": 15, "font-weight": 800, fill: "#1f2523" }, img);
-    const larguras = SERIES.map((serie) => 30 + larguraTexto(serie.nome, `600 12px ${FONTE}`) + 18);
-    let lx = Math.max(12, (W - larguras.reduce((t, v) => t + v, 0)) / 2);
-    SERIES.forEach((serie, i) => {
-      el("line", { x1: lx, x2: lx + 22, y1: 52, y2: 52, stroke: serie.cor, "stroke-width": 2 }, img);
-      el("circle", { cx: lx + 11, cy: 52, r: 4, fill: serie.cor, stroke: "#ffffff", "stroke-width": 2 }, img);
-      texto(serie.nome, { x: lx + 30, y: 56, "font-size": 12, "font-weight": 600, fill: "#5b6472" }, img);
-      lx += larguras[i];
+    texto(`Pedidos e orçamentos em ${grafico.ano} · EDD Cortinas`, { x: 16, y: 26, "font-size": 15, "font-weight": 800, fill: "#1F2523" }, img);
+    let lx = 16;
+    SERIES.forEach((serie) => {
+      el("rect", { x: lx, y: 46, width: 12, height: 12, rx: 3, fill: serie.cor }, img);
+      texto(serie.nome, { x: lx + 18, y: 56, "font-size": 12, "font-weight": 600, fill: "#4d5551" }, img);
+      lx += 18 + larguraTexto(serie.nome, `600 12px ${FONTE}`) + 20;
     });
     const g = el("g", { transform: `translate(0 ${TOPO})` }, img);
     [...atual.children].forEach((n) => { if (!n.hasAttribute("data-sem-imagem")) g.appendChild(n.cloneNode(true)); });
@@ -576,7 +792,7 @@
     }
   }
   botaoBaixar.addEventListener("click", baixarGrafico);
-  // A largura da tela mudou (girou o celular, abriu o menu largo...): redesenha o gráfico
+  // A largura da tela mudou (girou o celular, recolheu o menu...): redesenha o gráfico
   if (window.ResizeObserver) {
     new ResizeObserver(() => {
       const w = Math.round(areaGrafico.clientWidth);
@@ -643,8 +859,55 @@
     { nome: "Pronto para instalar", classe: "etapa-3", status: "Pronto", tem: (o) => o.status === "Pronto" },
     { nome: "Instalados", classe: "etapa-4", status: "Instalado", tem: (o) => o.status === "Instalado", recentes: true },
   ];
+  // Pedidos de cada etapa. "contados" é o que entra nos números (Instalados: só os dos últimos 30 dias)
+  function contarEtapas(docs) {
+    const desde30 = Date.now() - 30 * 864e5;
+    return ETAPAS.map((e) => {
+      const lista = docs.filter(e.tem);
+      // Instalados: os mais recentes primeiro; nas outras etapas, o mais antigo (mais urgente) primeiro
+      if (e.recentes) lista.sort((a, b) => String(b.atualizado).localeCompare(String(a.atualizado)));
+      else lista.sort((a, b) => dataDoc(a).localeCompare(dataDoc(b)));
+      const contados = e.recentes ? lista.filter((o) => Date.parse(o.atualizado) >= desde30) : lista;
+      return { ...e, lista, contados, soma: somaTotais(contados) };
+    });
+  }
+  // Produção agora (no Comercial): quantos pedidos em cada etapa; clicar abre a aba Produção
+  function desenharAgora(docs) {
+    const ul = document.querySelector("#producao-agora");
+    if (!salvosCarregados) return ul.replaceChildren(itemVazio("Carregando..."));
+    const etapas = contarEtapas(docs);
+    const maior = Math.max(1, ...etapas.map((e) => e.contados.length));
+    ul.replaceChildren(...etapas.map((e) => {
+      const n = e.contados.length;
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = e.classe;
+      const nome = document.createElement("span");
+      nome.className = "agora__nome";
+      nome.textContent = e.recentes ? `${e.nome} (30 dias)` : e.nome;
+      const qtd = document.createElement("span");
+      qtd.className = "agora__qtd";
+      qtd.textContent = String(n);
+      const barra = document.createElement("span");
+      barra.className = "agora__barra";
+      barra.setAttribute("aria-hidden", "true");
+      if (n) {
+        const i = document.createElement("i");
+        i.style.width = `${Math.round((n / maior) * 100)}%`;
+        barra.appendChild(i);
+      }
+      const valor = document.createElement("span");
+      valor.className = "agora__valor";
+      valor.textContent = n ? reais.format(e.soma) : e.recentes ? "Nada instalado nos últimos 30 dias" : "Nada nesta etapa";
+      b.append(nome, qtd, barra, valor);
+      b.title = "Abrir a produção";
+      b.addEventListener("click", () => mostrarTela("painel", { aba: "producao" }));
+      li.appendChild(b);
+      return li;
+    }));
+  }
   // Quantos aparecem em cada etapa antes do "Mostrar mais" (no celular, menos)
-  const telaEstreita = window.matchMedia("(max-width: 760px)");
   const etapasAbertas = new Set();
   function ficha(o) {
     const li = document.createElement("li");
@@ -684,19 +947,10 @@
       quadro.replaceChildren(paragrafo("grafico__vazio", "Carregando..."));
       return;
     }
-    const dataDoc = (o) => o.data || String(o.atualizado || "").slice(0, 10);
-    const desde30 = Date.now() - 30 * 864e5;
     const maxFichas = telaEstreita.matches ? 4 : 8;
     const cartoes = [], colunas = [];
-    ETAPAS.forEach((e) => {
-      const lista = docs.filter(e.tem);
-      // Instalados: os mais recentes primeiro; nas outras etapas, o mais antigo (mais urgente) primeiro
-      if (e.recentes) lista.sort((a, b) => String(b.atualizado).localeCompare(String(a.atualizado)));
-      else lista.sort((a, b) => dataDoc(a).localeCompare(dataDoc(b)));
-      // Instalados: o cartão e a coluna mostram só os dos últimos 30 dias (os outros ficam em "Orçamentos")
-      const contados = e.recentes ? lista.filter((o) => Date.parse(o.atualizado) >= desde30) : lista;
-      const soma = somaTotais(contados);
-
+    contarEtapas(docs).forEach((e) => {
+      const { lista, contados, soma } = e;
       const cartao = document.createElement("article");
       cartao.className = `kpi kpi--etapa ${e.classe}`;
       const topo = document.createElement("div");
@@ -707,8 +961,6 @@
       if (e.recentes) {
         const p = document.createElement("span");
         p.className = "kpi__mes";
-        p.style.background = "var(--azul-claro)";
-        p.style.color = "var(--azul)";
         p.textContent = "30 dias";
         topo.appendChild(p);
       }
