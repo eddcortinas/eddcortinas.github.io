@@ -1,10 +1,12 @@
 /* =========================================================
    EDD Cortinas — aba Financeiro do painel do gerador
-   - Cartões: recebido no mês, a receber (hoje) e recebido no ano
-   - Listas: recibos do mês e pedidos com saldo a receber
+   - Cartões: recebido no mês, a receber (hoje) e recebido no ano. Recibo no cartão de crédito conta
+     o que entra no caixa (sem a taxa da máquina: taxaDoRecibo, no js/orcamento.js)
+   - Listas: recibos do mês e pedidos com saldo a receber, com "Registrar entrada" (ou pagamento),
+     que abre o pedido já no recibo
    - Só para o administrador: "Enviar ao EddFinança" (abre o eddfin.com.br com os recibos e o que falta receber)
-   Os números saem dos recibos guardados em cada documento (botão "Baixar recibo" do gerador,
-   com "Guardar no documento" marcado). Quem lê os recibos é o js/orcamento.js
+   Os números saem dos recibos guardados em cada documento (no bloco do recibo do gerador: "Só guardar",
+   ou "Baixar recibo" com "Guardar no documento" marcado). Quem lê os recibos é o js/orcamento.js
    (recibosDoDoc, extrasDoDoc, recibosPorLer, buscarRecibosQueFaltam); aqui só se desenha.
    O painel (js/painel.js) chama window.painelAbas.financeiro.desenhar(docs, { mes, dono, secao, carregado })
    quando a aba abre e quando os dados chegam, e resumo(docs, { mes, dono }) para o texto embaixo da saudação.
@@ -84,9 +86,11 @@
     const recibos = lista("fin-recibos", "Recibos do mês", "fin-recibos-titulo");
     const falta = lista("fin-falta", "Falta receber", "fin-falta-titulo");
     const dica = criar("p", "dica fin__dica",
-      `Os recibos entram aqui quando você clica em "Baixar recibo" no gerador com "Guardar no documento" marcado ` +
-      `(a partir de ${dataBR(INICIO_RECIBOS)}). "A receber" são os pedidos aprovados desde ${dataBR(INICIO_RECIBOS)} ` +
-      `e os que já têm recibo, enquanto não forem pagos por completo.`);
+      `Os recebimentos entram aqui pelo recibo do pedido: "Só guardar", ou "Baixar recibo" com "Guardar no documento" marcado ` +
+      `(a partir de ${dataBR(INICIO_RECIBOS)}). Para anotar a entrada de um pedido, toque em "Registrar entrada" em "Falta receber". ` +
+      `"A receber" são os pedidos aprovados desde ${dataBR(INICIO_RECIBOS)} ` +
+      `e os que já têm recibo, enquanto não forem pagos por completo. No cartão de crédito, o recebido já vem sem a taxa ` +
+      `da máquina (o cliente paga o valor cheio).`);
     const caixa = criar("div", "fin");
     caixa.append(kpis, montarEnvio(), estado, recibos, falta, dica);
     s.appendChild(caixa);
@@ -121,30 +125,34 @@
   function situacao(o) {
     const lista = recibosDoDoc(o);
     const recebido = centavos(lista.reduce((t, r) => t + r.valor, 0));
+    // Quanto do recebido foi de entrada (sinal): "Entrada de R$ 500,00" na lista e no EddFinança
+    const entrada = centavos(lista.filter((r) => r.parte === "entrada").reduce((t, r) => t + r.valor, 0));
     const entra = lista.length
       ? o.status !== "Perdido"
       : APROVADOS.has(o.status) && extrasDoDoc(o).data >= INICIO_RECIBOS;
     const falta = entra ? centavos((Number(o.total) || 0) - recebido) : 0;
-    return { lista, recebido, falta: falta > 0.005 ? falta : 0 };
+    return { lista, recebido, entrada, falta: falta > 0.005 ? falta : 0 };
   }
   function numeros(docs, mes) {
     const ano = mes.slice(0, 4);
     const doMes = [], aReceber = [];
-    let somaMes = 0, somaAno = 0, qtdAno = 0;
+    let somaMes = 0, somaAno = 0, qtdAno = 0, taxaMes = 0, taxaAno = 0;
     docs.forEach((o) => {
-      const { lista, recebido, falta } = situacao(o);
+      const { lista, recebido, entrada, falta } = situacao(o);
       lista.forEach((r) => {
-        if (r.data.slice(0, 7) === mes) { doMes.push({ r, o }); somaMes += r.valor; }
-        if (r.data.slice(0, 4) === ano) { somaAno += r.valor; qtdAno++; }
+        // Cartão de crédito: conta o que entrou no caixa, sem a taxa da máquina
+        const { liquido, desconto } = taxaDoRecibo(r);
+        if (r.data.slice(0, 7) === mes) { doMes.push({ r, o }); somaMes += liquido; taxaMes += desconto; }
+        if (r.data.slice(0, 4) === ano) { somaAno += liquido; taxaAno += desconto; qtdAno++; }
       });
-      if (falta) aReceber.push({ o, recebido, falta });
+      if (falta) aReceber.push({ o, lista, recebido, entrada, falta });
     });
     doMes.sort((a, b) => b.r.data.localeCompare(a.r.data) || String(b.r.em).localeCompare(String(a.r.em)));
     // Mais antigo primeiro: é o que está esperando há mais tempo
     aReceber.sort((a, b) => dataDoc(a.o).localeCompare(dataDoc(b.o)));
     return {
       doMes, aReceber,
-      somaMes: centavos(somaMes), somaAno: centavos(somaAno), qtdAno,
+      somaMes: centavos(somaMes), somaAno: centavos(somaAno), qtdAno, taxaMes: centavos(taxaMes), taxaAno: centavos(taxaAno),
       somaFalta: centavos(aReceber.reduce((t, x) => t + x.falta, 0)),
     };
   }
@@ -158,7 +166,8 @@
     e.textContent = RE_NUMERO.test(o.numero || "") ? o.numero : `${o.tipo || "Orçamento"} nº ${o.numero || "-"}`;
     return e;
   }
-  function linha(o, detalhe, valor, classeValor) {
+  // acao (lista "Falta receber"): { texto, entrada } -> botão que abre o pedido já no recibo, ao lado do "Abrir"
+  function linha(o, detalhe, valor, classeValor, acao) {
     const li = document.createElement("li");
     const cliente = criar("span", "docs__cliente", o.cliente || "sem nome");
     const info = criar("small");
@@ -169,7 +178,18 @@
     abrir.type = "button";
     abrir.setAttribute("aria-label", `Abrir ${o.tipo === "Pedido" ? "o pedido" : "o orçamento"} de ${o.cliente || "sem nome"}`);
     abrir.addEventListener("click", () => abrirSalvo(o.id, o.total));
-    li.append(etiquetaDoc(o), cliente, v, abrir);
+    if (!acao) {
+      li.append(etiquetaDoc(o), cliente, v, abrir);
+      return li;
+    }
+    const registrar = criar("button", "btn btn--primario fin__registrar", acao.texto);
+    registrar.type = "button";
+    registrar.setAttribute("aria-label", `${acao.texto} de ${o.cliente || "sem nome"}`);
+    registrar.addEventListener("click", () => abrirParaReceber(o.id, { entrada: acao.entrada }));
+    const acoes = criar("div", "fin__acoes");
+    acoes.append(registrar, abrir);
+    li.classList.add("fin__com-acoes");
+    li.append(etiquetaDoc(o), cliente, v, acoes);
     return li;
   }
   function vazio(texto) { return criar("li", "vazio", texto); }
@@ -215,25 +235,36 @@
     carregar();
     const n = numeros(docs, mes);
     por("fin-rec-valor", reais.format(n.somaMes));
-    por("fin-rec-qtd", qtd(n.doMes.length, "recibo", "recibos"));
+    por("fin-rec-qtd", qtd(n.doMes.length, "recibo", "recibos") + (n.taxaMes ? ` · taxa do cartão ${reais.format(n.taxaMes)}` : ""));
     por("fin-falta-valor", reais.format(n.somaFalta));
     por("fin-falta-qtd", qtd(n.aReceber.length, "pedido", "pedidos"));
     por("fin-ano-valor", reais.format(n.somaAno));
-    por("fin-ano-qtd", qtd(n.qtdAno, "recibo", "recibos"));
+    por("fin-ano-qtd", qtd(n.qtdAno, "recibo", "recibos") + (n.taxaAno ? ` · taxa do cartão ${reais.format(n.taxaAno)}` : ""));
     mostrarEstado();
 
-    preencher(ulRec, "recibos", n.doMes.map(({ r, o }) => () => linha(o, [
-      [NOME_PARTE[r.parte], dataBR(r.data), r.forma, r.numero].filter(Boolean).join(" · "),
-    ], reais.format(r.valor))), lendo
+    preencher(ulRec, "recibos", n.doMes.map(({ r, o }) => () => {
+      const tx = taxaDoRecibo(r);
+      const detalhe = [[NOME_PARTE[r.parte], dataBR(r.data), textoForma(r), r.numero].filter(Boolean).join(" · ")];
+      if (tx.desconto) {
+        detalhe.push(criar("span", "fin__taxa",
+          `Cliente pagou ${reais.format(r.valor)} · taxa da máquina ${textoTaxa(tx.taxa)}: ${reais.format(tx.desconto)}`));
+      }
+      return linha(o, detalhe, reais.format(tx.liquido));
+    }), lendo
       ? "Lendo os recibos..."
       : `Nenhum recibo guardado em ${mesMinusculo(mes)}.`);
 
-    preencher(ulFalta, "falta", n.aReceber.map(({ o, recebido, falta }) => () => {
+    preencher(ulFalta, "falta", n.aReceber.map(({ o, lista, recebido, entrada, falta }) => () => {
       const status = criar("span", "status-tag", !o.status || o.status === "Orçamento" ? "Em aberto" : o.status);
       const classe = { "Aprovado": "aprovado", "Em produção": "producao", "Pronto": "pronto", "Instalado": "instalado" }[o.status];
       if (classe) status.classList.add(`status-tag--${classe}`);
-      const quanto = recebido ? `Recebido ${reais.format(recebido)} de ${reais.format(o.total || 0)} · falta ` : "Nenhum recibo ainda · falta ";
-      return linha(o, [quanto, criar("strong", "", reais.format(falta)), " ", status], reais.format(falta), "fin__falta");
+      // "Entrada de R$ 500,00 em 28/11 · falta", "Recebido R$ 1.500,00 de R$ 2.000,00 · falta" ou "Nenhuma entrada ainda · falta"
+      const quanto = !recebido ? "Nenhuma entrada ainda · falta "
+        : entrada >= recebido
+          ? `Entrada de ${reais.format(entrada)}${lista.length === 1 ? ` em ${dataBR(lista[0].data).slice(0, 5)}` : ""} · falta `
+          : `Recebido ${reais.format(recebido)} de ${reais.format(o.total || 0)} · falta `;
+      const acao = recebido ? { texto: "Registrar pagamento", entrada: false } : { texto: "Registrar entrada", entrada: true };
+      return linha(o, [quanto, criar("strong", "", reais.format(falta)), " ", status], reais.format(falta), "fin__falta", acao);
     }), lendo ? "Lendo os recibos..." : "Nenhum pedido com saldo a receber.");
   }
 
@@ -253,8 +284,9 @@
 
   /* ---------- Enviar ao EddFinança ----------
      Abre o eddfin.com.br em outra aba com o pacote no endereço (#gerador-edd=...). Lá aparece um resumo e,
-     com "Importar", os lançamentos ficam iguais aos daqui: cada recibo vira receita (Vendas) e o que falta
-     receber vai para "Quem me deve". Enviar de novo atualiza, não duplica. Nada passa pelo servidor.
+     com "Importar", os lançamentos ficam iguais aos daqui: cada recibo vira receita (Vendas; no cartão de
+     crédito, já sem a taxa da máquina) e o que falta receber vai para "Quem me deve", dizendo a entrada
+     que já veio. Enviar de novo atualiza, não duplica. Nada passa pelo servidor.
      Vai tudo o que não está desativado, de todos (não segue o "Feito por" do painel). */
   function montarPacote() {
     // Pela data do recibo (que pode ser de antes do dia em que foi guardado)
@@ -262,17 +294,26 @@
     const docs = [];
     orcamentosSalvos.forEach((o) => {
       if (o.arquivado || !RE_ID.test(o.id || "")) return;
-      const { lista, falta } = situacao(o);
-      const r = lista.filter((x) => x.data >= de).map((x) => ({
-        // Recibo sem identificação (não deveria acontecer): uma tirada do nº, da parte e da data
-        id: RE_ID.test(x.id || "") ? x.id : `r${idDoLink(`${x.numero}|${x.parte}|${x.data}`)}`,
-        p: x.parte, v: x.valor, d: x.data, f: x.forma || "",
-      }));
+      const { lista, recebido, entrada, falta } = situacao(o);
+      const r = lista.filter((x) => x.data >= de).map((x) => {
+        const tx = taxaDoRecibo(x);
+        return {
+          // Recibo sem identificação (não deveria acontecer): uma tirada do nº, da parte e da data
+          id: RE_ID.test(x.id || "") ? x.id : `r${idDoLink(`${x.numero}|${x.parte}|${x.data}`)}`,
+          p: x.parte, v: x.valor, d: x.data, f: x.forma || "",
+          // Cartão de crédito: parcelas (x), taxa da máquina em % (t) e o que entrou no caixa (l)
+          ...(x.parcelas ? { x: x.parcelas } : {}),
+          ...(tx.desconto ? { t: tx.taxa, l: tx.liquido } : {}),
+        };
+      });
       if (!r.length && !falta) return;
       const extra = extrasDoDoc(o);
       docs.push({
         id: o.id, n: o.numero || "", tp: o.tipo === "Pedido" ? "Pedido" : "Orçamento", c: o.cliente || "",
         tel: extra.telefone, v: centavos(o.total), s: o.status || "Orçamento", dt: extra.data, pv: extra.previsao, r, falta,
+        // Com saldo e algo já pago: quanto já recebeu (rc) e quanto disso foi entrada (re), para o
+        // EddFinança mostrar "entrada de R$ 500,00 · falta R$ 500,00" (mesmo com o recibo mais antigo que o período)
+        ...(falta && recebido ? { rc: recebido, re: entrada } : {}),
       });
     });
     // nome e g: de qual loja veio e o endereço deste gerador (o "Quitar no gerador" do EddFinança volta para cá)
