@@ -1332,20 +1332,15 @@ document.querySelector("#baixar-recibo").addEventListener("click", async (e) => 
   if (!document.querySelector("#recibo-guardar").checked) return gerarRecibo();
   botao.disabled = true;
   try {
-    // Documento ainda não salvo (ou com outro cliente): salva antes, para o recibo sair com o número que ficou salvo
-    let separado = "";
-    if (!form.idServidor.value || trocouCliente()) {
-      await salvarNoServidor({ silencioso: true });
-      separado = ultimoSeparado;
-    }
+    // Documento ainda não salvo: salva antes, para o recibo sair com o número que ficou salvo
+    if (!form.idServidor.value) await salvarNoServidor({ silencioso: true });
     registrarRecibo(dadosRecibo());
     atualizar();
     const salvo = await salvarNoServidor({ silencioso: true });
     await gerarRecibo();
     aviso(salvo
       ? `Recibo baixado e guardado no ${form.tipo.value.toLowerCase()} nº ${form.numero.value}. ` +
-        textoSaldo(somaRecibos(recibosDaTela()), centavos(totais().total)) +
-        (separado ? ` Como o cliente mudou, ele foi salvo como documento novo; o de ${separado} continua salvo.` : "")
+        textoSaldo(somaRecibos(recibosDaTela()), centavos(totais().total))
       : "Recibo baixado e guardado neste aparelho, mas não deu para salvar no servidor (sem conexão?). Clique em \"Salvar\" quando a internet voltar.",
     salvo ? undefined : "");
   } finally {
@@ -1568,8 +1563,8 @@ function resumoPara(dados, total) {
   return { numero: c.numero, tipo: c.tipo, cliente: c.cliente, bairro: c.bairro, data: c.data, total };
 }
 
-/* Proteção: um orçamento salvo que está na tela e recebe outro cliente por cima vira um orçamento NOVO.
-   Antes, salvar (ou baixar o PDF) gravava o novo cliente no lugar do antigo, e o antigo sumia da lista. */
+/* Nome do cliente do orçamento salvo que está na tela. Mudar o nome NÃO cria outro documento:
+   salvar atualiza o mesmo. Documento novo só em "Copiar" e em "Novo orçamento". */
 const nomeSimples = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 let resumoPorId = new Map();
 function clienteDoSalvo() {
@@ -1584,21 +1579,10 @@ function trocouCliente() {
   // Só completou ou encurtou o nome ("Maria" -> "Maria Silva"): é o mesmo cliente
   return !!antigo && !!atual && !antigo.includes(atual) && !atual.includes(antigo);
 }
-// Se trocou o cliente, separa do antigo: id novo e (se o número não foi mexido) número novo. Devolve o nome antigo
+// Salvar sempre atualiza o MESMO documento, mesmo com o nome do cliente mudado.
+// Documento novo só nasce em "Copiar" e em "Novo orçamento". Devolve "" (nada foi separado)
 function separarSeTrocouCliente() {
-  if (!trocouCliente()) return "";
-  const antigo = clienteDoSalvo().trim();
-  const numAntigo = form.numeroSalvo.value || (resumoPorId.get(form.idServidor.value) || {}).numero || "";
-  if (!numAntigo || form.numero.value.trim() === String(numAntigo).trim()) form.numero.value = "";
-  form.idServidor.value = "";
-  // Os recibos do cliente antigo ficam só no documento dele
-  gravarRecibos(recibosDaTela().filter((x) => mesmoCliente(x.cliente, form.cliente.value)));
-  return antigo;
-}
-// "Maria" e "Maria Silva" são a mesma pessoa (mesma regra do trocouCliente)
-function mesmoCliente(a, b) {
-  const x = nomeSimples(a), y = nomeSimples(b);
-  return !!x && !!y && (x.includes(y) || y.includes(x));
+  return "";
 }
 function marcarSalvo() {
   form.clienteSalvo.value = form.cliente.value.trim();
