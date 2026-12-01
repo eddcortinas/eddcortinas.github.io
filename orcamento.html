@@ -10,27 +10,34 @@
   <link rel="apple-touch-icon" href="img/favicon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=24">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/orcamento.css?v=25">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-recolher" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15.5 9.5L13 12l2.5 2.5"/></symbol>
     <symbol id="i-painel" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
     <symbol id="i-gerador" viewBox="0 0 24 24"><path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3v6h6M12 18v-6M9 15h6"/></symbol>
     <symbol id="i-lista" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6M9 18h3.5"/></symbol>
     <symbol id="i-clientes" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-producao" viewBox="0 0 24 24"><path d="M2 21h20"/><path d="M4 21V11l5 3v-3l5 3V7l6-3v17"/><path d="M8 17.5h1M13 17.5h1"/></symbol>
+    <symbol id="i-financeiro" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
     <symbol id="i-recibo" viewBox="0 0 24 24"><path d="M5 2.5v19l2.33-1.5 2.34 1.5L12 20l2.33 1.5 2.34-1.5L19 21.5v-19l-2.33 1.5-2.34-1.5L12 4l-2.33-1.5L7.33 4z"/><path d="M9 9h6M9 13h6"/></symbol>
     <symbol id="i-acessos" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z"/><path d="M9 12l2 2 4-4"/></symbol>
     <symbol id="i-sair" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></symbol>
     <symbol id="i-atualizar" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5v5h-5"/></symbol>
     <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20.5h14"/></symbol>
-    <symbol id="i-usuario" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
     <symbol id="i-tabela" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></symbol>
-    <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+    <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-5M12.5 17V8M17 17v-8"/></symbol>
     <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-pedido" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 13l2 2 4-4"/></symbol>
+    <symbol id="i-orcamento" viewBox="0 0 24 24"><path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-subiu" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-desceu" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   </svg>
 
   <!-- Login: a página só abre depois de entrar -->
@@ -47,102 +54,161 @@
   </section>
 
   <div class="app" id="app">
-    <!-- Barra do topo: menu, logo, novo orçamento e quem está usando -->
-    <header class="topo">
-      <button type="button" class="topo__menu" id="abrir-menu" aria-label="Abrir o menu" aria-controls="menu-lateral" aria-expanded="false">
-        <svg class="ico"><use href="#i-menu"/></svg>
-      </button>
-      <img src="img/logo-edd-cortinas.png" alt="EDD Cortinas" class="topo__logo">
-      <span class="topo__sistema">Gerador de orçamento</span>
-      <div class="topo__acoes">
-        <button type="button" class="btn btn--primario topo__novo" id="novo-topo"><svg class="ico"><use href="#i-mais"/></svg><span>Novo orçamento</span></button>
-        <span class="topo__usuario" id="usuario-topo">
-          <svg class="ico"><use href="#i-usuario"/></svg>
-          <span><strong class="usuario-nome"></strong> <small class="usuario-papel"></small></span>
-        </span>
-      </div>
-    </header>
-
-    <!-- Menu lateral (no celular abre por cima, pelo botão do topo) -->
+    <!-- Menu lateral claro com a logo (no celular abre por cima, pelo botão do topo) -->
     <nav class="menu" id="menu-lateral" aria-label="Menu do gerador">
-      <p class="menu__usuario"><svg class="ico"><use href="#i-usuario"/></svg><span><strong class="usuario-nome"></strong> <small class="usuario-papel"></small></span></p>
-      <button type="button" class="menu__item" data-tela="painel"><svg class="ico"><use href="#i-painel"/></svg><span>Painel</span></button>
-      <button type="button" class="menu__item" data-tela="orcamento"><svg class="ico"><use href="#i-gerador"/></svg><span>Gerador</span></button>
-      <button type="button" class="menu__item" data-tela="lista" id="abrir-lista"><svg class="ico"><use href="#i-lista"/></svg><span>Orçamentos</span></button>
-      <button type="button" class="menu__item" data-tela="clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
-      <button type="button" class="menu__item" data-tela="producao"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
-      <button type="button" class="menu__item" data-tela="recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
-      <button type="button" class="menu__item" id="abrir-acessos" hidden><svg class="ico"><use href="#i-acessos"/></svg><span>Acessos</span></button>
-      <button type="button" class="menu__item menu__sair" id="sair"><svg class="ico"><use href="#i-sair"/></svg><span>Sair</span></button>
+      <!-- Clicar na logo volta para o Painel -->
+      <button type="button" class="menu__marca" data-ir="painel" title="Voltar para o Painel"><img src="img/logo-edd-cortinas.png" alt="EDD Cortinas: voltar para o Painel" class="menu__logo"></button>
+      <p class="menu__grupo">Vendas</p>
+      <button type="button" class="menu__item" data-tela="painel" title="Painel"><svg class="ico"><use href="#i-painel"/></svg><span>Painel</span></button>
+      <button type="button" class="menu__item" data-tela="orcamento" title="Gerador"><svg class="ico"><use href="#i-gerador"/></svg><span>Gerador</span></button>
+      <button type="button" class="menu__item" data-tela="lista" id="abrir-lista" title="Orçamentos"><svg class="ico"><use href="#i-lista"/></svg><span>Orçamentos</span></button>
+      <button type="button" class="menu__item" data-tela="clientes" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
+      <p class="menu__grupo">Operação</p>
+      <button type="button" class="menu__item" data-tela="producao" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
+      <!-- Aparece quando a aba Financeiro do painel existe (js/financeiro.js) -->
+      <button type="button" class="menu__item" data-tela="financeiro" title="Financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Financeiro</span></button>
+      <button type="button" class="menu__item" data-tela="recibo" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
+      <div class="menu__rodape">
+        <button type="button" class="menu__item" id="abrir-acessos" title="Acessos" hidden><svg class="ico"><use href="#i-acessos"/></svg><span>Acessos</span></button>
+        <div class="menu__usuario">
+          <span class="avatar" data-iniciais aria-hidden="true"></span>
+          <span class="menu__quem"><strong class="usuario-nome"></strong><small class="usuario-papel"></small></span>
+        </div>
+        <button type="button" class="menu__item menu__sair" id="sair" title="Sair"><svg class="ico"><use href="#i-sair"/></svg><span>Sair</span></button>
+      </div>
     </nav>
     <!-- Fundo escuro atrás do menu aberto no celular (tocar fecha o menu) -->
     <div class="menu__fundo" id="menu-fundo" hidden></div>
 
+    <!-- Barra do topo: menu, nome da tela e novo orçamento -->
+    <header class="topo">
+      <button type="button" class="topo__menu" id="abrir-menu" aria-label="Abrir o menu" aria-controls="menu-lateral" aria-expanded="false">
+        <svg class="ico ico--celular"><use href="#i-menu"/></svg><svg class="ico ico--pc"><use href="#i-recolher"/></svg>
+      </button>
+      <button type="button" class="topo__marca" data-ir="painel" title="Voltar para o Painel"><img src="img/logo-edd-cortinas.png" alt="EDD Cortinas: voltar para o Painel" class="topo__logo"></button>
+      <p class="topo__titulo" id="topo-titulo">Painel</p>
+      <div class="topo__acoes">
+        <button type="button" class="btn btn--primario topo__novo" id="novo-topo"><svg class="ico"><use href="#i-mais"/></svg><span>Novo orçamento</span></button>
+      </div>
+    </header>
+
     <main class="pagina">
-      <!-- ========== Painel: resumo do mês, gráfico do ano e produção ========== -->
-      <section class="tela tela--painel" id="tela-painel" data-tela-corpo="painel" aria-label="Painel">
-        <div class="painel__barra">
-          <div class="abas" role="tablist" aria-label="Partes do painel">
-            <button type="button" class="aba" role="tab" id="aba-comercial" aria-controls="painel-comercial" aria-selected="true" data-aba="comercial">Comercial</button>
-            <button type="button" class="aba" role="tab" id="aba-producao" aria-controls="painel-producao" aria-selected="false" data-aba="producao">Produção</button>
+      <!-- ========== Painel: saudação, números do mês, gráfico do ano e produção ========== -->
+      <section class="tela tela--painel" id="tela-painel" data-tela-corpo="painel" aria-labelledby="painel-ola">
+        <header class="painel__cabeca">
+          <div class="painel__saudacao">
+            <p class="olho" id="painel-data"></p>
+            <h1 id="painel-ola">Olá!</h1>
+            <p class="painel__resumo" id="painel-resumo"></p>
           </div>
-          <label class="painel__filtro" id="campo-painel-mes"><span>Mês</span><select id="painel-mes"></select></label>
-          <label class="painel__filtro" id="campo-painel-dono" hidden><span>Feito por</span><select id="painel-dono"></select></label>
-          <button type="button" class="botao-icone" id="painel-atualizar" aria-label="Atualizar os números" title="Atualizar"><svg class="ico"><use href="#i-atualizar"/></svg></button>
-        </div>
+          <div class="painel__controles">
+            <!-- Abas: qualquer outra (ex.: Financeiro) entra com um botão data-aba e uma section data-painel-aba -->
+            <div class="abas" role="tablist" aria-label="Partes do painel">
+              <button type="button" class="aba" role="tab" id="aba-comercial" aria-controls="painel-comercial" aria-selected="true" data-aba="comercial">Comercial</button>
+              <button type="button" class="aba" role="tab" id="aba-producao" aria-controls="painel-producao" aria-selected="false" data-aba="producao">Produção</button>
+              <button type="button" class="aba" role="tab" id="aba-financeiro" aria-controls="painel-financeiro" aria-selected="false" data-aba="financeiro" hidden>Financeiro</button>
+            </div>
+            <div class="painel__filtros">
+              <label class="painel__filtro" id="campo-painel-mes"><span>Mês</span><select id="painel-mes"></select></label>
+              <label class="painel__filtro" id="campo-painel-dono" hidden><span>Feito por</span><select id="painel-dono"></select></label>
+              <button type="button" class="botao-icone" id="painel-atualizar" aria-label="Atualizar os números" title="Atualizar"><svg class="ico"><use href="#i-atualizar"/></svg></button>
+            </div>
+          </div>
+        </header>
         <p class="erro painel__msg" id="painel-msg" role="status" hidden></p>
 
-        <div class="painel__parte" id="painel-comercial" role="tabpanel" aria-labelledby="aba-comercial">
-          <div class="kpis">
-            <article class="kpi kpi--pedidos">
-              <div class="kpi__topo"><h2>Pedidos</h2><span class="kpi__mes" data-kpi-mes></span></div>
+        <section class="painel__aba" id="painel-comercial" data-painel-aba="comercial" role="tabpanel" aria-labelledby="aba-comercial">
+          <!-- Cartões do mês: clicar abre a lista dos documentos daquele mês logo abaixo -->
+          <div class="kpis kpis--mes">
+            <button type="button" class="kpi kpi--mes kpi--pedidos" data-lista="ped" aria-expanded="false" aria-controls="lista-mes">
+              <span class="kpi__icone"><svg class="ico"><use href="#i-pedido"/></svg></span>
+              <span class="kpi__nome">Pedidos</span>
+              <span class="kpi__ver"><span class="kpi__ver-texto">Ver lista</span><svg class="ico"><use href="#i-seta"/></svg></span>
               <strong class="kpi__valor" id="kpi-ped-valor">-</strong>
-              <span class="kpi__sub" id="kpi-ped-qtd">QTD -</span>
-            </article>
-            <article class="kpi kpi--orcamentos">
-              <div class="kpi__topo"><h2>Orçamentos</h2><span class="kpi__mes" data-kpi-mes></span></div>
+              <span class="kpi__sub"><span id="kpi-ped-qtd">-</span><span class="variacao" id="kpi-ped-var"></span></span>
+            </button>
+            <button type="button" class="kpi kpi--mes kpi--orcamentos" data-lista="orc" aria-expanded="false" aria-controls="lista-mes">
+              <span class="kpi__icone"><svg class="ico"><use href="#i-orcamento"/></svg></span>
+              <span class="kpi__nome">Orçamentos</span>
+              <span class="kpi__ver"><span class="kpi__ver-texto">Ver lista</span><svg class="ico"><use href="#i-seta"/></svg></span>
               <strong class="kpi__valor" id="kpi-orc-valor">-</strong>
-              <span class="kpi__sub" id="kpi-orc-qtd">QTD -</span>
-            </article>
-            <article class="kpi kpi--convertidos">
-              <div class="kpi__topo"><h2>Convertidos</h2><span class="kpi__mes" data-kpi-mes></span></div>
+              <span class="kpi__sub"><span id="kpi-orc-qtd">-</span><span class="variacao" id="kpi-orc-var"></span></span>
+            </button>
+            <button type="button" class="kpi kpi--mes kpi--convertidos" data-lista="conv" aria-expanded="false" aria-controls="lista-mes">
+              <span class="kpi__icone kpi__anel" id="kpi-conv-anel"></span>
+              <span class="kpi__nome">Convertidos</span>
+              <span class="kpi__ver"><span class="kpi__ver-texto">Ver lista</span><svg class="ico"><use href="#i-seta"/></svg></span>
               <strong class="kpi__valor" id="kpi-conv-qtd">-</strong>
               <span class="kpi__sub" id="kpi-conv-sub">Orçamentos aprovados</span>
-            </article>
+            </button>
           </div>
+
+          <!-- Pedidos, orçamentos ou convertidos do mês (abre pelos cartões) -->
+          <section class="cartao lista-mes" id="lista-mes" aria-labelledby="lista-mes-titulo" hidden>
+            <div class="lista-mes__topo">
+              <div>
+                <p class="olho" id="lista-mes-olho"></p>
+                <h2 id="lista-mes-titulo">Pedidos do mês</h2>
+                <p class="dica" id="lista-mes-resumo"></p>
+              </div>
+              <button type="button" class="botao-icone botao-icone--leve" id="lista-mes-fechar" aria-label="Fechar a lista" title="Fechar"><svg class="ico"><use href="#i-fechar"/></svg></button>
+            </div>
+            <div class="chips" role="group" aria-label="Mostrar na lista">
+              <button type="button" class="chip" data-lista-tipo="ped" aria-pressed="true">Pedidos <b></b></button>
+              <button type="button" class="chip" data-lista-tipo="orc" aria-pressed="false">Orçamentos <b></b></button>
+              <button type="button" class="chip" data-lista-tipo="conv" aria-pressed="false">Convertidos <b></b></button>
+            </div>
+            <ul class="docs docs--mes" id="lista-mes-itens"></ul>
+            <button type="button" class="link-botao lista-mes__todos" id="lista-mes-todos">Ver em Orçamentos</button>
+          </section>
 
           <section class="cartao grafico" aria-labelledby="grafico-titulo">
             <div class="grafico__topo">
-              <h2 id="grafico-titulo">Quantidade de pedidos e orçamentos</h2>
+              <div>
+                <h2 id="grafico-titulo">Pedidos e orçamentos do ano</h2>
+                <p class="dica grafico__sub">Clique ou toque num mês para ver os números dele nos cartões.</p>
+              </div>
               <div class="grafico__acoes">
                 <button type="button" class="botao-icone botao-icone--texto" id="grafico-alternar" aria-pressed="false"><svg class="ico"><use href="#i-tabela"/></svg><span>Ver tabela</span></button>
                 <button type="button" class="botao-icone" id="grafico-baixar" aria-label="Baixar o gráfico (imagem)" title="Baixar o gráfico"><svg class="ico"><use href="#i-baixar"/></svg></button>
               </div>
             </div>
             <ul class="legenda" aria-label="Legenda">
-              <li><i class="legenda__linha legenda__linha--pedidos"></i>Pedidos</li>
-              <li><i class="legenda__linha legenda__linha--orcamentos"></i>Orçamentos</li>
-              <li><i class="legenda__linha legenda__linha--convertidos"></i>Orç. convertidos</li>
+              <li><i class="legenda__cor legenda__cor--orcamentos"></i>Orçamentos</li>
+              <li><i class="legenda__cor legenda__cor--convertidos"></i>Convertidos (parte dos orçamentos)</li>
+              <li><i class="legenda__cor legenda__cor--pedidos"></i>Pedidos</li>
             </ul>
             <div class="grafico__area" id="grafico-area"></div>
             <div class="grafico__tabela" id="grafico-tabela" hidden></div>
-            <p class="dica grafico__dica">Clique ou toque em um mês do gráfico para ver os números dele nos cartões. Convertidos são os orçamentos com status Aprovado, Em produção, Pronto ou Instalado.</p>
+            <p class="dica grafico__dica">Convertidos são os orçamentos com status Aprovado, Em produção, Pronto ou Instalado: a parte escura da coluna azul.</p>
           </section>
 
-          <section class="cartao ultimos" aria-labelledby="ultimos-titulo">
-            <div class="cartao__topo">
-              <h2 id="ultimos-titulo">Últimos orçamentos e pedidos</h2>
-              <button type="button" class="link-botao" data-ir="lista">Ver todos</button>
-            </div>
-            <ul class="docs" id="ultimos"></ul>
-          </section>
-        </div>
+          <div class="painel__linha">
+            <section class="cartao ultimos" aria-labelledby="ultimos-titulo">
+              <div class="cartao__topo">
+                <h2 id="ultimos-titulo">Últimos orçamentos e pedidos</h2>
+                <button type="button" class="link-botao" data-ir="lista">Ver todos</button>
+              </div>
+              <ul class="docs" id="ultimos"></ul>
+            </section>
+            <section class="cartao cartao--agora" aria-labelledby="agora-titulo">
+              <div class="cartao__topo">
+                <h2 id="agora-titulo">Produção agora</h2>
+                <button type="button" class="link-botao" data-ir="producao">Abrir</button>
+              </div>
+              <ul class="agora" id="producao-agora"></ul>
+            </section>
+          </div>
+        </section>
 
-        <div class="painel__parte" id="painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden>
+        <section class="painel__aba" id="painel-producao" data-painel-aba="producao" role="tabpanel" aria-labelledby="aba-producao" hidden>
           <div class="kpis kpis--etapas" id="kpis-producao"></div>
           <div class="quadro" id="quadro-producao"></div>
           <p class="dica">Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir".</p>
-        </div>
+        </section>
+
+        <!-- Aba Financeiro: desenhada por js/financeiro.js (window.painelAbas.financeiro) -->
+        <section class="painel__aba" id="painel-financeiro" data-painel-aba="financeiro" role="tabpanel" aria-labelledby="aba-financeiro" hidden></section>
       </section>
 
       <!-- ========== Gerador (formulário do orçamento) ========== -->
@@ -429,7 +495,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
-  <script src="js/painel.js?v=1" defer></script>
+  <script src="js/painel.js?v=2" defer></script>
   <script src="js/orcamento.js?v=39" defer></script>
 </body>
 </html>
