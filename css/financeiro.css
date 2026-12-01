@@ -1,0 +1,52 @@
+/* =========================================================
+   EDD Cortinas — recibos guardados no documento e aba Financeiro do painel
+   (usa as cores e as classes de cartões e listas do css/orcamento.css)
+   ========================================================= */
+
+/* ---------- Recibos já guardados, em cima do bloco do recibo ---------- */
+.recibo__registro { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #fbf3ec; border: 1px solid #f3dcc8; }
+.recibo__saldo { margin: 0 0 4px; font-weight: 800; font-size: .9rem; color: var(--azul); }
+.recibo__lista { list-style: none; margin: 0; padding: 0; }
+.recibo__lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; padding: 7px 0; border-top: 1px solid #f0dccb; }
+.recibo__lista li:first-child { border-top: 0; }
+.recibo__item { min-width: 0; font-size: .86rem; color: var(--grafite); }
+.recibo__item strong { color: var(--azul); }
+.recibo__valor { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.recibo__tirar { border: 0; background: none; padding: 4px 2px; color: #a3261b; font: 700 .8rem "Manrope", sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.recibo__tirar:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; border-radius: 4px; }
+/* "Guardar no documento" à esquerda e o botão à direita (no celular, um embaixo do outro) */
+.recibo .recibo__acoes { flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.recibo__guardar { flex-direction: row; align-items: center; gap: 8px; margin: 0 auto 0 0; font-weight: 500; font-size: .85rem; }
+.recibo__guardar input { width: 18px; height: 18px; padding: 0; flex: none; accent-color: var(--azul); }
+
+/* ---------- Aba Financeiro do painel (cartões e listas do painel novo) ---------- */
+/* Dinheiro que entrou em verde e o que falta em laranja; o ano fica no azul dos outros cartões */
+.fin__kpi--recebido .kpi__valor { color: var(--verde, #1f6b33); }
+.fin__kpi--areceber .kpi__valor { color: var(--laranja-texto, #A84F0C); }
+.fin .fin__estado { margin: -4px 0 12px; font-weight: 600; color: var(--azul); }
+.fin--lendo .fin__kpis, .fin--lendo .fin__cartao { opacity: .6; transition: opacity .2s; }
+.fin__cartao .cartao__topo { flex-wrap: wrap; }
+/* Faixa "Enviar ao EddFinança" (só o administrador vê) */
+.fin__envio { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.fin__envio[hidden] { display: none; }
+.fin__envio-texto { flex: 1 1 320px; min-width: 0; }
+.fin__envio h2 { margin: 0; font-size: 1.05rem; color: var(--grafite); }
+.fin__envio .dica { margin: 3px 0 0; }
+.fin__enviar { white-space: nowrap; }
+.fin__enviar::after { content: "\2197"; display: inline-block; margin-left: 6px; }
+.fin__envio-msg { flex: 1 1 100%; margin: 0; font-weight: 600; font-size: .88rem; color: var(--verde, #1f6b33); }
+.fin__envio-msg--erro { color: #a3261b; }
+.fin__envio-msg a { color: inherit; font-weight: 800; }
+.fin__lista small .status-tag { margin-left: 2px; vertical-align: 1px; }
+.fin__lista small strong { color: var(--grafite); }
+.docs__valor.fin__falta { color: var(--laranja-texto, #9a3806); }
+.docs li.fin__mais { display: block; padding: 10px 0 2px; }
+.fin__lista .docs__abrir { justify-self: end; }
+.fin .fin__dica { margin: 4px 0 0; }
+@media (max-width: 760px) {
+  .recibo__lista li { grid-template-columns: minmax(0, 1fr) auto; }
+  .recibo__tirar { grid-column: 2; justify-self: end; }
+  .recibo__guardar { margin-right: 0; }
+  .recibo .recibo__acoes .btn { flex: 1 1 100%; }
+  .fin__enviar { flex: 1 1 100%; }
+}
