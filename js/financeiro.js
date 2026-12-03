@@ -286,8 +286,9 @@
      Abre o eddfin.com.br em outra aba com o pacote no endereço (#gerador-edd=...). Lá aparece um resumo e,
      com "Importar", os lançamentos ficam iguais aos daqui: cada recibo vira receita (Vendas; no cartão de
      crédito, já sem a taxa da máquina) e o que falta receber vai para "Quem me deve", dizendo a entrada
-     que já veio. Enviar de novo atualiza, não duplica. Nada passa pelo servidor.
-     Vai tudo o que não está desativado, de todos (não segue o "Feito por" do painel). */
+     que já veio. Lá também dá para dar baixa ("Recebi"), com as taxas do cartão que vão junto (tx); o recibo
+     feito aqui depois toma o lugar da baixa de lá. Enviar de novo atualiza, não duplica. Nada passa pelo
+     servidor. Vai tudo o que não está desativado, de todos (não segue o "Feito por" do painel). */
   function montarPacote() {
     // Pela data do recibo (que pode ser de antes do dia em que foi guardado)
     const de = somarDias(hoje(), -DIAS_ENVIO);
@@ -318,7 +319,9 @@
     });
     // nome e g: de qual loja veio e o endereço deste gerador (o "Quitar no gerador" do EddFinança volta para cá)
     const nome = typeof EMPRESA !== "undefined" && EMPRESA.nome ? String(EMPRESA.nome) : "";
-    return { app: "gerador-edd", v: 1, em: new Date().toISOString(), de, nome, g: location.origin + location.pathname, docs };
+    // tx: taxas da máquina do cartão de crédito em 1x, 2x, 3x... (%), para o "Recebi" do EddFinança descontar a taxa
+    const tx = typeof TAXAS_CARTAO !== "undefined" ? TAXAS_CARTAO.slice(1) : [];
+    return { app: "gerador-edd", v: 1, em: new Date().toISOString(), de, nome, g: location.origin + location.pathname, tx, docs };
   }
   // Texto -> base64 que pode ir no endereço (com acentos, em pedaços para não estourar com listas grandes)
   function base64url(texto) {
