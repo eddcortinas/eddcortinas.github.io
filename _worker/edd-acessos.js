@@ -19,6 +19,26 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 const b64url = (s) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const deB64url = (s) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
 
+/* Conta a pagar ou a receber do Financeiro: mesmos campos e limites do js/fin-dados.js (limparConta) */
+const RE_ID_CONTA = /^[A-Za-z0-9_-]{1,40}$/;
+const RE_DIA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+function contaValida(c) {
+  if (!c || !RE_ID_CONTA.test(String(c.id || ""))) return null;
+  const tipo = c.tipo === "receber" ? "receber" : "pagar";
+  const valor = Math.round((Number(c.valor) || 0) * 100) / 100;
+  const venc = RE_DIA.test(c.venc || "") ? c.venc : "";
+  if (!(valor > 0 && valor < 1e9) || !venc) return null;
+  const pago = !!c.pago;
+  const texto = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
+  return {
+    id: c.id, tipo, descricao: texto(c.descricao, 80) || (tipo === "pagar" ? "Conta a pagar" : "Conta a receber"),
+    categoria: texto(c.categoria, 40), valor, venc, pago, pagoEm: pago && RE_DIA.test(c.pagoEm || "") ? c.pagoEm : pago ? venc : "",
+    forma: texto(c.forma, 30), obs: texto(c.obs, 200), origem: c.origem === "ofx" ? "ofx" : "",
+    ofxId: /^[a-z0-9]{1,20}$/.test(c.ofxId || "") ? c.ofxId : "", banco: texto(c.banco, 40),
+    criado: texto(c.criado, 30) || new Date().toISOString(), por: texto(c.por, 80),
+  };
+}
+
 async function codigoSenha(senha, salt) {
   const k = await crypto.subtle.importKey("raw", enc.encode(senha), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: ITERACOES }, k, 256);
@@ -197,6 +217,27 @@ async function tratar(req, env) {
 
   // Daqui para baixo, só o administrador
   if (!quem.adm) return [403, { erro: "Só o administrador pode fazer isso." }];
+
+  /* ---------- Financeiro: contas a pagar e a receber ----------
+     Uma lista só, na chave "fin:contas": { contas: [...], versao }. O gerador manda só o que mudou
+     ({ salvar: [conta...], apagar: [id...] }) e o servidor junta com o que já está guardado. */
+  if (rota === "GET /financeiro") {
+    const atual = (await env.USUARIOS.get("fin:contas", "json")) || {};
+    return [200, { contas: Array.isArray(atual.contas) ? atual.contas : [], versao: atual.versao || 0 }];
+  }
+  if (rota === "POST /financeiro") {
+    const salvar = Array.isArray(dados.salvar) ? dados.salvar.map(contaValida).filter(Boolean) : [];
+    const apagar = Array.isArray(dados.apagar) ? dados.apagar.map(String).filter((id) => RE_ID_CONTA.test(id)) : [];
+    if (salvar.length > 500 || apagar.length > 500) return [400, { erro: "Muitas contas de uma vez. Importe um período menor." }];
+    const atual = (await env.USUARIOS.get("fin:contas", "json")) || {};
+    const mudou = new Set([...salvar.map((c) => c.id), ...apagar]);
+    const contas = (Array.isArray(atual.contas) ? atual.contas : []).filter((c) => !mudou.has(c.id))
+      .concat(salvar.map((c) => ({ ...c, por: c.por || quem.u })));
+    if (contas.length > 20000) return [400, { erro: "Limite de contas atingido." }];
+    const versao = (Number(atual.versao) || 0) + 1;
+    await env.USUARIOS.put("fin:contas", JSON.stringify({ contas, versao }));
+    return [200, { ok: true, versao }];
+  }
 
   /* Reorganiza a numeração de TODOS os documentos salvos (arquivados também):
      separa por tipo e pelo mês da data do documento e numera em ordem de data (001, 002...).
