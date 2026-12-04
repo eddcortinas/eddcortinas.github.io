@@ -9,7 +9,7 @@
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/favicon-180.png">
   <!-- Recibos guardados no documento e aba Financeiro do painel -->
-  <link rel="stylesheet" href="css/financeiro.css?v=2">
+  <link rel="stylesheet" href="css/financeiro.css?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -26,6 +26,10 @@
     <symbol id="i-clientes" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-producao" viewBox="0 0 24 24"><path d="M2 21h20"/><path d="M4 21V11l5 3v-3l5 3V7l6-3v17"/><path d="M8 17.5h1M13 17.5h1"/></symbol>
     <symbol id="i-financeiro" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
+    <symbol id="i-receber" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-7 7M8.5 10v5.5H14"/></symbol>
+    <symbol id="i-pagar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M10 8.5h5.5V14"/></symbol>
+    <symbol id="i-banco" viewBox="0 0 24 24"><path d="M3 9.5L12 4l9 5.5"/><path d="M5 10v7.5M9.5 10v7.5M14.5 10v7.5M19 10v7.5M3 20.5h18"/></symbol>
+    <symbol id="i-relatorio" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8.5 17v-3.5M12 17V8.5M15.5 17v-5.5"/></symbol>
     <symbol id="i-recibo" viewBox="0 0 24 24"><path d="M5 2.5v19l2.33-1.5 2.34 1.5L12 20l2.33 1.5 2.34-1.5L19 21.5v-19l-2.33 1.5-2.34-1.5L12 4l-2.33-1.5L7.33 4z"/><path d="M9 9h6M9 13h6"/></symbol>
     <symbol id="i-acessos" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z"/><path d="M9 12l2 2 4-4"/></symbol>
     <symbol id="i-sair" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></symbol>
@@ -67,9 +71,15 @@
       <button type="button" class="menu__item" data-tela="clientes" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
       <p class="menu__grupo">Operação</p>
       <button type="button" class="menu__item" data-tela="producao" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
-      <!-- Aparece quando a aba Financeiro do painel existe (js/financeiro.js) -->
-      <button type="button" class="menu__item" data-tela="financeiro" title="Financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Financeiro</span></button>
       <button type="button" class="menu__item" data-tela="recibo" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
+      <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js), um item para cada parte.
+           data-so-adm: só o administrador vê -->
+      <p class="menu__grupo" data-grupo="financeiro" hidden>Financeiro</p>
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="resumo" title="Resumo financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Resumo</span></button>
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="receber" title="Contas a receber" hidden><svg class="ico"><use href="#i-receber"/></svg><span>Contas a receber</span></button>
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="pagar" data-so-adm title="Contas a pagar" hidden><svg class="ico"><use href="#i-pagar"/></svg><span>Contas a pagar</span></button>
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="ofx" data-so-adm title="Importar OFX" hidden><svg class="ico"><use href="#i-banco"/></svg><span>Importar OFX</span></button>
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="relatorio" data-so-adm title="Relatório" hidden><svg class="ico"><use href="#i-relatorio"/></svg><span>Relatório</span></button>
       <div class="menu__rodape">
         <button type="button" class="menu__item" id="abrir-acessos" title="Acessos" hidden><svg class="ico"><use href="#i-acessos"/></svg><span>Acessos</span></button>
         <div class="menu__usuario">
@@ -373,6 +383,8 @@
               <button type="button" class="btn btn--linha" id="guardar-recibo" title="Guarda o recebimento no documento, sem baixar o recibo em PDF">Só guardar</button>
               <button type="button" class="btn btn--primario" id="baixar-recibo">Baixar recibo</button>
             </div>
+            <!-- Aberto pelo "Registrar no pedido" da importação do extrato (Financeiro > Importar OFX): volta para lá -->
+            <p class="recibo__voltar" id="recibo-voltar-ofx" hidden><button type="button" class="link-botao" id="voltar-ofx">Voltar para a importação do extrato</button></p>
           </section>
 
           <p class="erro" id="erro" role="alert" hidden></p>
@@ -511,8 +523,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
-  <script src="js/painel.js?v=2" defer></script>
-  <script src="js/orcamento.js?v=42" defer></script>
-  <script src="js/financeiro.js?v=3" defer></script>
+  <script src="js/painel.js?v=3" defer></script>
+  <script src="js/orcamento.js?v=43" defer></script>
+  <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
+  <script src="js/fin-dados.js?v=1" defer></script>
+  <script src="js/fin-relatorio.js?v=1" defer></script>
+  <script src="js/financeiro.js?v=4" defer></script>
 </body>
 </html>

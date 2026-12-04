@@ -25,6 +25,8 @@
 .recibo__cartao .recibo__taxa { grid-column: 1 / 3; grid-row: 1; margin: 0 0 11px; text-align: right; font-weight: 600; color: var(--azul); }
 .recibo__cartao .recibo__taxa:empty { display: none; }
 .bloco .recibo__cartao + .grade { margin-top: 12px; }
+/* Volta para a importação do extrato (quando o recibo foi aberto pelo "Registrar no pedido") */
+.recibo__voltar { margin: 14px 0 0; text-align: right; }
 
 /* ---------- Aba Financeiro do painel (cartões e listas do painel novo) ---------- */
 /* Dinheiro que entrou em verde e o que falta em laranja; o ano fica no azul dos outros cartões */
@@ -55,6 +57,100 @@
 .fin__acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .docs .fin__registrar { min-width: 11.2rem; white-space: nowrap; }
 .fin .fin__dica { margin: 4px 0 0; }
+
+/* ---------- Financeiro completo: partes, contas, extrato OFX e relatório ---------- */
+/* Partes do Financeiro (Resumo, Contas a receber...): abas sublinhadas embaixo das abas do painel */
+.fin-nav { display: flex; gap: 2px; margin: -2px 0 20px; border-bottom: 1.5px solid var(--borda); overflow-x: auto; scrollbar-width: none; }
+.fin-nav::-webkit-scrollbar { display: none; }
+.fin-nav__item { flex: none; margin-bottom: -1.5px; padding: 10px 14px 11px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--suave); font: 700 .9rem var(--fonte-texto); cursor: pointer; white-space: nowrap; }
+.fin-nav__item:hover { color: var(--azul); }
+.fin-nav__item:focus-visible { outline: 2px solid var(--laranja); outline-offset: -2px; border-radius: 8px 8px 0 0; }
+.fin-nav__item[aria-current="page"] { color: var(--azul); border-bottom-color: var(--laranja); }
+/* Título de cada parte, com o botão de nova conta à direita */
+.fin__barra { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin: 0 0 16px; }
+.fin__barra-texto { flex: 1 1 380px; min-width: 0; }
+.fin__barra h2 { margin: 0; font-size: 1.35rem; color: var(--grafite); }
+.fin__barra .dica { margin: 4px 0 0; max-width: 72ch; }
+.fin__nova { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.fin__nova .ico { width: 18px; height: 18px; stroke-width: 2.4; color: var(--laranja); }
+/* Recado depois de salvar, e o aviso de quando o servidor ainda não guarda as contas */
+.fin__aviso { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--verde-claro); color: var(--verde); font-weight: 600; font-size: .9rem; }
+.fin__sem-servidor { border: 1.5px dashed var(--borda); box-shadow: none; }
+.fin__sem-servidor h2 { font-size: 1.1rem; color: var(--grafite); }
+.fin__sem-servidor .dica { margin: 4px 0 0; }
+/* Cartões: o que saiu em vermelho, o que vai vencer em laranja, saldo no azul (vermelho se negativo) */
+.fin__kpi--pago .kpi__valor, .fin__kpi--saidas .kpi__valor { color: var(--vermelho); }
+.fin__kpi--apagar .kpi__valor, .fin__kpi--semana .kpi__valor { color: var(--laranja-texto); }
+.kpi__valor.fin__negativo, .fin__kpi--negativo .kpi__valor { color: var(--vermelho); }
+.fin__kpi--vencidas .kpi__valor { color: var(--grafite); }
+.fin__kpi--alerta { border-color: #e9c3bb; background: #fffaf8; }
+.fin__kpi--alerta .kpi__valor { color: var(--vermelho); }
+.fin__kpis + .fin__kpis { margin-top: -2px; }
+/* Linhas das contas: situação, descrição, valor e os botões */
+.docs__valor.fin__vencida { color: var(--vermelho); }
+.docs .fin__pagar { min-width: 6.4rem; }
+/* Botões com a mesma largura em todas as linhas: os valores ficam alinhados */
+.fin-conta .fin__acoes { min-width: 12.4rem; }
+.fin-conta .docs__cliente { white-space: normal; }
+/* Janela de nova conta, editar e Paguei/Recebi */
+.fin-janela { width: min(580px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; }
+.fin-janela .acessos__topo { align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.fin-janela .acessos__topo h2 { font-size: 1.22rem; line-height: 1.25; }
+.fin-form > label, .fin-form > .grade, .fin-form > .fin-form__check { margin: 0 0 12px; }
+.fin-form .grade--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fin-form > .dica { margin: -6px 0 14px; }
+.fin-form__check { flex-direction: row; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+.fin-form__check input { width: 20px; height: 20px; padding: 0; flex: none; accent-color: var(--azul); }
+.fin-form__pago { padding: 12px; border-radius: 12px; background: var(--areia); }
+.fin-form .erro { margin: 0 0 10px; }
+.fin-form__botoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.fin-form__excluir { margin-right: auto; color: var(--vermelho); text-decoration-color: var(--vermelho); }
+.fin-form__excluir[data-confirmar] { font-weight: 800; }
+/* Importar OFX: passos, escolher arquivo e a conferência */
+.fin__ofx-inicio h2, .fin__ofx-conferir h2 { font-size: 1.22rem; color: var(--grafite); }
+.fin__passos { margin: 10px 0 16px; padding-left: 1.3rem; color: var(--suave); font-size: .92rem; line-height: 1.55; }
+.fin__passos li + li { margin-top: 4px; }
+.fin__ofx-msg { margin: 12px 0 0; font-weight: 600; font-size: .9rem; color: var(--verde); }
+.fin__ofx-msg--erro { color: #a3261b; }
+.fin-ofx__sub { margin: 4px 0 0; }
+.fin-ofx__resumo { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--azul-claro); color: var(--azul); font-weight: 700; font-size: .92rem; }
+.fin-ofx__topo .dica { margin: 8px 0 0; }
+.fin-ofx__ferramentas { display: flex; gap: 16px; margin: 12px 0 0; }
+.fin-ofx__lista { list-style: none; margin: 8px 0 0; padding: 0; }
+.fin-ofx__linha { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--borda); }
+.fin-ofx__linha > input[type=checkbox] { width: 20px; height: 20px; margin: 1px 0 0; padding: 0; accent-color: var(--azul); cursor: pointer; }
+.fin-ofx__linha--fora .fin-ofx__desc, .fin-ofx__linha--fora .fin-ofx__valor { opacity: .55; }
+.fin-ofx__cima { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.fin-ofx__desc { min-width: 0; font-weight: 700; color: var(--azul); overflow-wrap: anywhere; }
+.fin-ofx__valor { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-ofx__valor--entrada { color: var(--verde); }
+.fin-ofx__valor--saida { color: var(--vermelho); }
+.fin-ofx__baixo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 5px; font-size: .82rem; font-weight: 600; color: var(--suave); }
+.fin-ofx__categoria { width: auto; max-width: 100%; padding: 5px 10px; border-radius: 999px; font-size: .82rem; font-weight: 600; }
+.fin-ofx__aviso { margin: 7px 0 0; padding: 7px 11px; border-radius: 10px; background: #fff4e5; color: #7a3d00; font-size: .82rem; font-weight: 600; line-height: 1.4; }
+.fin-ofx__aviso--ok { background: var(--verde-claro); color: var(--verde); }
+.fin-ofx__pedido { margin-top: 8px; padding: 6px 14px; font-size: .84rem; }
+.fin-ofx__rodape { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 10px; margin: 6px -24px -22px; padding: 14px 24px; border-top: 1px solid var(--borda); border-radius: 0 0 var(--raio) var(--raio); background: rgba(255, 255, 255, .97); }
+/* Relatório do mês */
+.fin-rel__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fin-rel__msg { margin: -6px 0 14px; font-weight: 600; font-size: .9rem; color: var(--verde); }
+.fin-rel__msg--erro { color: #a3261b; }
+.fin-rel__grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-items: start; }
+.fin-rel__cats { list-style: none; margin: 10px 0 0; padding: 0; }
+.fin-rel__cats li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 5px 12px; padding: 10px 0; border-top: 1px solid var(--borda); }
+.fin-rel__cats li.vazio { display: block; color: var(--suave); }
+.fin-rel__cat { min-width: 0; font-weight: 700; color: var(--grafite); }
+.fin-rel__valor { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-rel__barra { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--areia); overflow: hidden; }
+.fin-rel__barra i { display: block; height: 100%; border-radius: inherit; background: var(--verde); }
+.fin-rel__cats--saida .fin-rel__barra i { background: var(--vermelho); }
+.fin-rel__info { grid-column: 1 / -1; font-size: .8rem; font-weight: 600; color: var(--suave); }
+.fin-rel__cats li.fin-rel__total { border-top: 1.5px solid var(--azul); }
+.fin-rel__total .fin-rel__cat, .fin-rel__total .fin-rel__valor { color: var(--azul); }
+.docs__valor.fin-rel__mais { color: var(--verde); }
+.docs__valor.fin-rel__menos { color: var(--vermelho); }
+.docs li.fin-rel__lanc { grid-template-columns: 3.4rem minmax(0, 1fr) auto; }
+.fin-rel__lanc .docs__cliente { white-space: normal; }
 @media (max-width: 760px) {
   .recibo__lista li { grid-template-columns: minmax(0, 1fr) auto; }
   .recibo__tirar { grid-column: 2; justify-self: end; }
@@ -68,4 +164,30 @@
   .docs li.fin__com-acoes { grid-template-areas: "tag valor" "cliente cliente" "acoes acoes"; }
   .fin__acoes { grid-area: acoes; }
   .docs .fin__registrar { flex: 1 1 auto; min-width: 0; }
+  /* Financeiro completo no celular: cartões dois a dois (o terceiro na largura toda) */
+  .kpis.fin__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpis.fin__kpis > .kpi:nth-child(3) { grid-column: 1 / -1; }
+  .fin__kpis .kpi { padding: 14px 14px 13px; }
+  .fin__kpis .kpi__topo h2 { font-size: .66rem; letter-spacing: .08em; }
+  .fin__kpis .kpi__mes { padding: 2px 8px; font-size: .68rem; }
+  .fin__kpis .kpi__valor { margin-top: 4px; font-size: 1.38rem; }
+  .fin__kpis .kpi__sub { font-size: .78rem; }
+  .fin-nav { margin: -6px -16px 16px; padding: 0 10px; }
+  .fin-nav__item { padding: 10px 10px 11px; font-size: .86rem; }
+  .fin__barra h2 { font-size: 1.2rem; }
+  .fin__nova { flex: 1 1 100%; }
+  .fin-conta .fin__acoes .btn { flex: 1 1 0; min-width: 0; }
+  .fin-form .grade--2 { grid-template-columns: 1fr; }
+  .fin-form__botoes .btn { flex: 1 1 0; }
+  .fin-form__excluir { flex: 1 1 100%; margin: 0 0 4px; text-align: left; }
+  .fin-ofx__rodape { margin: 6px -16px -16px; padding: 12px 16px; }
+  .fin-ofx__rodape .btn { flex: 1 1 0; }
+  #fin-ofx-escolher { width: 100%; }
+  .fin-rel__grade { grid-template-columns: 1fr; }
+  .fin-rel__acoes { width: 100%; }
+  .fin-rel__acoes .btn { flex: 1 1 0; padding-inline: 12px; white-space: nowrap; }
+  /* Mês numa linha (mais forte que o .painel__filtro do celular, no css/orcamento.css) e os botões embaixo */
+  .fin-rel__acoes .fin-rel__mes { flex: 1 1 100%; }
+  .fin-rel__acoes .fin-rel__mes select { flex: 1; min-width: 0; max-width: none; }
+  .docs li.fin-rel__lanc { grid-template-columns: minmax(0, 1fr) auto; }
 }

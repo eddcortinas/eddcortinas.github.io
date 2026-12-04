@@ -10,6 +10,17 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
 - `GET /orcamentos`: devolve também `data`.
 - `POST /orcamentos/renumerar` (só admin): `{aplicar:false}` mostra a prévia, `{aplicar:true}` grava.
 - O gerador (`js/orcamento.js`) já está publicado e funciona com a versão antiga e com a nova.
+- **Financeiro (dez/2026):** `GET /financeiro` e `POST /financeiro` (só admin) guardam as contas a pagar e a receber
+  na chave `fin:contas` do KV (`{ contas, versao }`). O `POST` recebe só o que mudou (`{ salvar: [conta...], apagar: [id...] }`)
+  e cada conta passa por `contaValida` (os mesmos campos e limites de `limparConta` em `js/fin-dados.js`).
+  Sem essas rotas, o gerador avisa e mostra só o Resumo e as Contas a receber (os recibos dos pedidos).
+
+## Publicar só o Financeiro (quando o worker no ar ainda é o antigo)
+Não precisa publicar a numeração nova junto. No código que está no ar (`workers_get_worker_code`):
+1. Colar `RE_ID_CONTA`, `RE_DIA` e a função `contaValida` perto do topo (depois de `deB64url`).
+2. Colar o bloco `GET /financeiro` / `POST /financeiro` logo depois da linha `if (!quem.adm) return [403, ...]`.
+3. Publicar como no passo 2 abaixo (as chaves do código no ar ficam como estão; nada de commit com elas).
+4. Testar: entrar como administrador, Painel → Financeiro → Contas a pagar → Nova conta, e recarregar a página.
 
 ## Como publicar (conversa com acesso à Cloudflare)
 1. Ler o código atual (conector Cloudflare `workers_get_worker_code` de `edd-acessos`) e copiar dele
