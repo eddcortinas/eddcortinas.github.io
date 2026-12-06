@@ -658,6 +658,7 @@ function limparFormulario() {
   form.recibos.value = "";
 }
 function novoOrcamento() {
+  voltarExtrato.hidden = true;
   limparFormulario();
   listaItens.innerHTML = "";
   form.numero.value = "";
@@ -1421,6 +1422,15 @@ document.querySelector("#baixar-recibo").addEventListener("click", () => {
 document.querySelector("#guardar-recibo").addEventListener("click", () => {
   if (conferirRecibo({ pdf: false })) guardarRecibo({ pdf: false });
 });
+// Documento aberto pelo "Registrar no pedido" da importação do extrato (Financeiro > Importar OFX): volta para lá,
+// onde a conferência continua (o que foi guardado no recibo passa a aparecer como "já está nos recibos")
+const voltarExtrato = document.querySelector("#recibo-voltar-ofx");
+document.querySelector("#voltar-ofx").addEventListener("click", () => {
+  voltarExtrato.hidden = true;
+  const fin = window.painelAbas && window.painelAbas.financeiro;
+  if (fin && typeof fin.parte === "function") fin.parte("ofx");
+  mostrarTela("painel", { aba: "financeiro" });
+});
 
 /* ---------- Pedido vindo do simulador do site (link #i=...) ---------- */
 function lerPedidoDoLink() {
@@ -2174,6 +2184,7 @@ form.cliente.addEventListener("input", () => { if (dicaCliente.classList.contain
 
 // Abre um orçamento salvo: ele passa a ter o próprio rascunho neste aparelho
 async function abrirSalvo(id, totalSalvo) {
+  voltarExtrato.hidden = true;
   const r = await api("GET", `/orcamentos/${id}`).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
   if (!r.ok) { desenharLista(); return avisoTela(r.erro || "Não foi possível abrir."); }
   chaveRascunho = `${CHAVE_RASCUNHO}-s-${id}`;
@@ -2207,11 +2218,15 @@ async function abrirDocDoLink() {
 }
 /* Abre um documento salvo já no bloco do recibo. Com entrada (e nada recebido ainda): recibo de entrada,
    com o valor para escrever. Sem: recibo do que falta, com valor, número, data e "referente a" automáticos.
-   Também é o "Registrar entrada" / "Registrar pagamento" da lista "Falta receber" da aba Financeiro. */
-async function abrirParaReceber(id, { entrada = false, eddfin = false } = {}) {
+   Também é o "Registrar entrada" / "Registrar pagamento" da lista "Falta receber" da aba Financeiro.
+   Com extrato ({ valor, data, forma }, do "Registrar no pedido" da importação do OFX): o recibo já vem
+   com o valor, a data e a forma do lançamento do banco. */
+async function abrirParaReceber(id, { entrada = false, eddfin = false, extrato = null } = {}) {
   const salvo = resumoPorId.get(id);
   await abrirSalvo(id, salvo && salvo.total);
   if (form.idServidor.value !== id) return; // não abriu: o aviso do erro já está na tela
+  // Veio da importação do extrato: botão para voltar para lá depois de guardar
+  voltarExtrato.hidden = !extrato;
   const total = centavos(totais().total), recebido = somaRecibos(recibosDaTela());
   const doc = `${form.tipo.value} nº ${form.numero.value}`;
   const depois = eddfin ? ` Depois, toque em "Enviar ao EddFinança", na aba Financeiro do painel.` : "";
@@ -2221,10 +2236,22 @@ async function abrirParaReceber(id, { entrada = false, eddfin = false } = {}) {
   if (total && recebido >= total - 0.005) {
     if (!conferir) aviso(`${doc} já está pago por completo.` + (eddfin ? ` Para o EddFinança ficar igual, use "Enviar ao EddFinança" na aba Financeiro do painel.` : ""));
   } else {
-    form.reciboParte.value = deEntrada ? "entrada" : recebido > 0 ? "restante" : "total";
+    const ext = extrato && Number(extrato.valor) > 0 ? extrato : null;
+    form.reciboParte.value = ext
+      ? (recebido > 0 ? "restante" : Number(ext.valor) >= centavos(total - recebido) - 0.005 ? "total" : "entrada")
+      : deEntrada ? "entrada" : recebido > 0 ? "restante" : "total";
     ["reciboValor", "reciboNumero", "reciboData", "reciboRef"].forEach((n) => { form[n].value = ""; });
+    if (ext) {
+      form.reciboValor.value = numero.format(Number(ext.valor));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(ext.data || "")) form.reciboData.value = ext.data;
+      if (ext.forma && [...form.reciboForma.options].some((o) => o.value === ext.forma)) form.reciboForma.value = ext.forma;
+    }
     atualizar();
-    if (!conferir) {
+    if (!conferir && ext) {
+      aviso(`${doc} aberto com a entrada do extrato do banco: ${reais.format(Number(ext.valor))} em ${dataBR(form.reciboData.value || hoje())}` +
+        `${ext.forma ? ` (${ext.forma})` : ""}. Confira e toque em "Só guardar" (ou em "Baixar recibo", para ter o PDF). ` +
+        `Depois, toque em "Voltar para a importação do extrato" para terminar.`);
+    } else if (!conferir) {
       aviso(deEntrada
         ? `${doc} aberto para registrar a entrada. Escreva quanto recebeu e a forma de pagamento, e toque em "Só guardar" ` +
           `(ou em "Baixar recibo", para ter o PDF).` + depois

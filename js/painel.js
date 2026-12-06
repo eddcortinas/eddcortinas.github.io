@@ -5,7 +5,10 @@
      gráfico do ano em colunas, últimos documentos e produção agora
    - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado)
    - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
-     { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }) }
+     { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
+       parte?(nome), parteAtual?() }. Aba com partes (o Financeiro: Resumo, Contas a pagar...) tem um item
+     no menu para cada parte: data-tela="financeiro" data-parte="pagar". Item com data-so-adm só aparece
+     para o administrador.
    - Clientes: cadastro tirado dos orçamentos e pedidos salvos
    Os números vêm da mesma lista de "Meus orçamentos" (js/orcamento.js: orcamentosSalvos,
    clientes, mesDe, nomeMes, api...). Este arquivo carrega antes do gerador e só usa essas
@@ -44,6 +47,7 @@
   let mesesPainel = [];    // meses que aparecem na escolha de mês
   let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
   let nomeUsuario = "";
+  let admPainel = false;   // quem entrou é administrador (itens do menu com data-so-adm)
   let verTabela = false;
   let grafico = null;      // { ano, dados, ate, sel } do último desenho
   let larguraGrafico = 0;
@@ -78,7 +82,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && menuAberto()) { abrirMenu(false); botaoMenu.focus(); }
   });
-  document.querySelectorAll(".menu [data-tela]").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela)));
+  document.querySelectorAll(".menu [data-tela]").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela, b.dataset.parte)));
   // Acessos e Sair (tratados no gerador) também fecham o menu do celular
   document.querySelectorAll(".menu__item:not([data-tela])").forEach((b) => b.addEventListener("click", () => abrirMenu(false)));
   // Saiu: quem entrar de novo começa pelo painel
@@ -90,9 +94,14 @@
   }));
 
   const ehAba = (nome) => ABAS_FIXAS.includes(nome) || !!(nome && window.painelAbas[nome]);
-  function irPara(destino) {
+  function irPara(destino, parte) {
     if (destino === "painel") return mostrarTela("painel", { aba: "comercial" });
-    if (ehAba(destino)) return mostrarTela("painel", { aba: destino });
+    if (ehAba(destino)) {
+      // Item do menu de uma parte da aba (ex.: Financeiro > Contas a pagar)
+      const registro = window.painelAbas[destino];
+      if (parte && registro && typeof registro.parte === "function") registro.parte(parte);
+      return mostrarTela("painel", { aba: destino });
+    }
     if (destino === "recibo") {
       mostrarTela("orcamento", { rolar: false });
       document.querySelector("#bloco-recibo").scrollIntoView({ block: "start" });
@@ -119,8 +128,13 @@
   // Item do menu marcado e tela guardada (recarregar a página volta para a mesma tela)
   function marcarMenu() {
     const marcado = telaAtual === "painel" && aba !== "comercial" && document.querySelector(`.menu [data-tela="${aba}"]`) ? aba : telaAtual;
+    // Aba com partes: marca o item da parte aberta
+    const registro = window.painelAbas[marcado];
+    let parte = "";
+    try { parte = registro && typeof registro.parteAtual === "function" ? String(registro.parteAtual() || "") : ""; } catch (e) { parte = ""; }
     document.querySelectorAll(".menu [data-tela]").forEach((b) => {
-      if (b.dataset.tela === marcado) b.setAttribute("aria-current", "page");
+      const sim = b.dataset.tela === marcado && (!b.dataset.parte || !parte || b.dataset.parte === parte);
+      if (sim) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     });
     try { sessionStorage.setItem(CHAVE_TELA, marcado); } catch (e) {}
@@ -137,6 +151,7 @@
   // Quem entrou: nome e iniciais no menu; primeiro nome na saudação do painel
   function mostrarUsuario(adm, usuario) {
     nomeUsuario = usuario || "";
+    admPainel = !!adm;
     document.querySelectorAll(".usuario-nome").forEach((e) => { e.textContent = nomeUsuario; });
     document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = adm ? "Administrador" : ""; });
     document.querySelectorAll("[data-iniciais]").forEach((e) => { e.textContent = iniciais(nomeUsuario); });
@@ -318,8 +333,11 @@
         telaPainel.appendChild(secao);
       }
       botaoAba.hidden = false;
-      const item = document.querySelector(`.menu [data-tela="${nome}"]`);
-      if (item) item.hidden = false;
+      // Itens do menu da aba (um só, ou um por parte) e o título do grupo deles
+      document.querySelectorAll(`.menu [data-tela="${nome}"]`).forEach((item) => {
+        item.hidden = item.hasAttribute("data-so-adm") && !admPainel;
+      });
+      document.querySelectorAll(`.menu [data-grupo="${nome}"]`).forEach((g) => { g.hidden = false; });
     });
   }
   function mostrarAba(nome) {
