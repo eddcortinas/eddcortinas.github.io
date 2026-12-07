@@ -6,9 +6,9 @@
    - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado)
    - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
-       parte?(nome), parteAtual?() }. Aba com partes (o Financeiro: Resumo, Contas a pagar...) tem um item
-     no menu para cada parte: data-tela="financeiro" data-parte="pagar". Item com data-so-adm só aparece
-     para o administrador.
+       parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
+     (data-tela="nome" data-parte="parte"); o Financeiro tem um item só, que abre a tela principal dele
+     (data-parte="resumo"). Item com data-so-adm só aparece para o administrador.
    - Clientes: cadastro tirado dos orçamentos e pedidos salvos
    Os números vêm da mesma lista de "Meus orçamentos" (js/orcamento.js: orcamentosSalvos,
    clientes, mesDe, nomeMes, api...). Este arquivo carrega antes do gerador e só usa essas
@@ -97,7 +97,7 @@
   function irPara(destino, parte) {
     if (destino === "painel") return mostrarTela("painel", { aba: "comercial" });
     if (ehAba(destino)) {
-      // Item do menu de uma parte da aba (ex.: Financeiro > Contas a pagar)
+      // Item do menu de uma parte da aba (ex.: Financeiro, que abre a tela principal dele)
       const registro = window.painelAbas[destino];
       if (parte && registro && typeof registro.parte === "function") registro.parte(parte);
       return mostrarTela("painel", { aba: destino });
