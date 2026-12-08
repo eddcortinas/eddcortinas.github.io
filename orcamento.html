@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=26">
+  <link rel="stylesheet" href="css/orcamento.css?v=27">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -491,6 +491,11 @@
           <div class="item__adicionais" hidden></div>
           <label class="item__guia item__adicional" hidden><input type="checkbox" data-campo="guia"> Com guia</label>
         </div>
+        <!-- Motor e controle: só na rolô com tubo R43 (opções e preços vêm do orcamento.js) -->
+        <div class="item__motor" hidden>
+          <label class="c-motor">Motor<select data-campo="motor"></select></label>
+          <label class="c-controle">Controle<select data-campo="controle"></select></label>
+        </div>
         <!-- Bandô: um tipo por item (os botões vêm do orcamento.js), preço por metro da largura -->
         <div class="item__bando" hidden>
           <span class="item__bando-rotulo">Bandô <small>(por metro da largura)</small></span>
@@ -519,7 +524,7 @@
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/painel.js?v=4" defer></script>
-  <script src="js/orcamento.js?v=44" defer></script>
+  <script src="js/orcamento.js?v=47" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <script src="js/fin-dados.js?v=1" defer></script>
   <script src="js/fin-relatorio.js?v=1" defer></script>
