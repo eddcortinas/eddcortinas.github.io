@@ -810,3 +810,19 @@ textarea { resize: vertical; }
 @container comercial (max-width: 500px) {
   .kpis--mes { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Produção por mês: barra do topo, aviso de outros meses e visão geral ---------- */
+.producao__barra { display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 14px; }
+.producao__texto { margin: 0; flex: 1 1 320px; font-size: .86rem; color: var(--suave); font-weight: 600; }
+.producao__texto .link-botao { display: inline; padding: 0; font-size: .86rem; }
+.producao__fora { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--laranja-claro); color: var(--laranja-texto); font-weight: 700; font-size: .8rem; }
+.producao__fora--atrasado { background: var(--vermelho-claro); color: var(--vermelho); }
+.producao__acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.producao__geral { margin-top: 8px; }
+.producao__geral tbody th .link-botao { padding: 0; font-weight: 700; text-align: left; }
+.producao__geral td .prazo { margin-top: 3px; font-size: .68rem; }
+.producao__geral tfoot th, .producao__geral tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--azul); }
+@media (max-width: 760px) {
+  .producao__acoes { width: 100%; }
+  .producao__acoes .btn { flex: 1; }
+}

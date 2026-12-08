@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=29">
+  <link rel="stylesheet" href="css/orcamento.css?v=30">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -209,9 +209,11 @@
         </section>
 
         <section class="painel__aba" id="painel-producao" data-painel-aba="producao" role="tabpanel" aria-labelledby="aba-producao" hidden>
+          <div class="producao__barra" id="producao-barra"></div>
           <div class="kpis kpis--etapas" id="kpis-producao"></div>
           <div class="quadro" id="quadro-producao"></div>
-          <p class="dica">Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho.</p>
+          <section class="cartao producao__geral" id="producao-geral" aria-label="Visão geral por mês" hidden></section>
+          <p class="dica">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho.</p>
         </section>
 
         <!-- Aba Financeiro: desenhada por js/financeiro.js (window.painelAbas.financeiro) -->
@@ -531,9 +533,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
-  <script src="js/painel.js?v=4" defer></script>
+  <script src="js/painel.js?v=5" defer></script>
   <script src="js/orcamento.js?v=49" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
+  <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
+  <script src="js/prod-relatorio.js?v=1" defer></script>
   <script src="js/fin-dados.js?v=1" defer></script>
   <script src="js/fin-relatorio.js?v=1" defer></script>
   <script src="js/financeiro.js?v=5" defer></script>
