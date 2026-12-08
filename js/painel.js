@@ -3,7 +3,8 @@
    - Menu lateral claro com a logo (clicar na logo volta para o Painel) e troca de telas
    - Painel "Comercial": saudação, cartões do mês (clicar abre a lista daquele mês),
      gráfico do ano em colunas, últimos documentos e produção agora
-   - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado)
+   - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado), com a data
+     em que cada pedido fica pronto (A produzir e Em produção) e os atrasados em vermelho
    - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
        parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
@@ -397,6 +398,8 @@
       resumo.replaceChildren("Agora: ", forte(`${aProduzir.contados.length} a produzir`), ", ",
         forte(`${emProducao.contados.length} em produção`), " e ",
         forte(plural(prontos.contados.length, "pronto", "prontos")), " para instalar.");
+      const atrasados = aProduzir.atrasados + emProducao.atrasados;
+      if (atrasados) resumo.append(" ", forte(plural(atrasados, "pedido atrasado", "pedidos atrasados")), ".");
     } else {
       const registro = window.painelAbas[aba];
       let t = "";
@@ -872,21 +875,42 @@
 
   /* ---------- Produção: pedidos por etapa ---------- */
   const ETAPAS = [
-    { nome: "A produzir", classe: "etapa-1", status: "Aprovado", tem: (o) => o.status === "Aprovado" || (o.tipo === "Pedido" && (!o.status || o.status === "Orçamento")) },
-    { nome: "Em produção", classe: "etapa-2", status: "Em produção", tem: (o) => o.status === "Em produção" },
+    { nome: "A produzir", classe: "etapa-1", status: "Aprovado", prazo: true, tem: (o) => o.status === "Aprovado" || (o.tipo === "Pedido" && (!o.status || o.status === "Orçamento")) },
+    { nome: "Em produção", classe: "etapa-2", status: "Em produção", prazo: true, tem: (o) => o.status === "Em produção" },
     { nome: "Pronto para instalar", classe: "etapa-3", status: "Pronto", tem: (o) => o.status === "Pronto" },
     { nome: "Instalados", classe: "etapa-4", status: "Instalado", tem: (o) => o.status === "Instalado", recentes: true },
   ];
+  /* Data de pronto: quantos dias faltam (negativo = atrasado; null = sem data) */
+  function diasParaPronto(o) {
+    if (!o.pronto) return null;
+    const [a, m, d] = o.pronto.split("-").map(Number);
+    const [ah, mh, dh] = hoje().split("-").map(Number);
+    return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(ah, mh - 1, dh)) / 864e5);
+  }
+  const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  function textoPronto(o) {
+    const n = diasParaPronto(o);
+    if (n === null) return { texto: "Sem data para ficar pronto", classe: "" };
+    const [a, m, d] = o.pronto.split("-").map(Number);
+    const dia = `${DIAS_SEMANA[new Date(a, m - 1, d).getDay()]}, ${doisDigitos(d)}/${doisDigitos(m)}`;
+    if (n < 0) return { texto: `Atrasado ${plural(-n, "dia", "dias")} (era ${dia})`, classe: "prazo--atrasado" };
+    if (n === 0) return { texto: "Fica pronto hoje", classe: "prazo--hoje" };
+    if (n === 1) return { texto: `Fica pronto amanhã`, classe: "prazo--perto" };
+    return { texto: `Faltam ${n} dias (${dia})`, classe: n <= 3 ? "prazo--perto" : "prazo--ok" };
+  }
   // Pedidos de cada etapa. "contados" é o que entra nos números (Instalados: só os dos últimos 30 dias)
   function contarEtapas(docs) {
     const desde30 = Date.now() - 30 * 864e5;
     return ETAPAS.map((e) => {
       const lista = docs.filter(e.tem);
-      // Instalados: os mais recentes primeiro; nas outras etapas, o mais antigo (mais urgente) primeiro
+      // Instalados: os mais recentes primeiro. A produzir e Em produção: primeiro os que têm data de pronto
+      // (a mais perto primeiro, atrasados no topo), depois os sem data, do mais antigo para o mais novo
       if (e.recentes) lista.sort((a, b) => String(b.atualizado).localeCompare(String(a.atualizado)));
+      else if (e.prazo) lista.sort((a, b) => (a.pronto || "9999").localeCompare(b.pronto || "9999") || dataDoc(a).localeCompare(dataDoc(b)));
       else lista.sort((a, b) => dataDoc(a).localeCompare(dataDoc(b)));
       const contados = e.recentes ? lista.filter((o) => Date.parse(o.atualizado) >= desde30) : lista;
-      return { ...e, lista, contados, soma: somaTotais(contados) };
+      const atrasados = e.prazo ? contados.filter((o) => diasParaPronto(o) < 0).length : 0;
+      return { ...e, lista, contados, soma: somaTotais(contados), atrasados };
     });
   }
   // Produção agora (no Comercial): quantos pedidos em cada etapa; clicar abre a aba Produção
@@ -918,6 +942,12 @@
       const valor = document.createElement("span");
       valor.className = "agora__valor";
       valor.textContent = n ? reais.format(e.soma) : e.recentes ? "Nada instalado nos últimos 30 dias" : "Nada nesta etapa";
+      if (e.atrasados) {
+        const at = document.createElement("span");
+        at.className = "prazo prazo--atrasado";
+        at.textContent = plural(e.atrasados, "atrasado", "atrasados");
+        valor.append(" ", at);
+      }
       b.append(nome, qtd, barra, valor);
       b.title = "Abrir a produção";
       b.addEventListener("click", () => mostrarTela("painel", { aba: "producao" }));
@@ -927,7 +957,7 @@
   }
   // Quantos aparecem em cada etapa antes do "Mostrar mais" (no celular, menos)
   const etapasAbertas = new Set();
-  function ficha(o) {
+  function ficha(o, comPrazo) {
     const li = document.createElement("li");
     li.className = "ficha";
     const topo = document.createElement("div");
@@ -954,8 +984,51 @@
       desenharPainel();
     });
     acoes.append(sel, botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
-    li.append(topo, cliente, info, acoes);
+    li.append(topo, cliente, info);
+    if (comPrazo) li.appendChild(campoPronto(o, li));
+    li.appendChild(acoes);
     return li;
+  }
+  // "Fica pronto em": aviso colorido (atrasado, hoje, perto) e o campo de data, que salva na hora
+  function campoPronto(o, li) {
+    const caixa = document.createElement("div");
+    caixa.className = "ficha__prazo";
+    const aviso = document.createElement("span");
+    aviso.className = "prazo";
+    const rotulo = document.createElement("label");
+    rotulo.className = "ficha__data";
+    const txt = document.createElement("span");
+    txt.textContent = "Pronto em";
+    const campo = document.createElement("input");
+    campo.type = "date";
+    campo.value = o.pronto || "";
+    campo.setAttribute("aria-label", `Data em que fica pronto: ${o.numero || ""} (${o.cliente || "sem nome"})`);
+    rotulo.append(txt, campo);
+    const mostrar = () => {
+      const t = textoPronto(o);
+      aviso.className = `prazo ${t.classe}`;
+      aviso.textContent = t.texto;
+      li.classList.toggle("ficha--atrasada", t.classe === "prazo--atrasado");
+    };
+    mostrar();
+    campo.addEventListener("change", async () => {
+      const valor = campo.value;
+      if (valor === (o.pronto || "")) return;
+      campo.disabled = true;
+      const res = await mudarPronto(o, valor);
+      campo.disabled = false;
+      if (!res.ok) {
+        campo.value = o.pronto || "";
+        return avisoTela(res.erro, false);
+      }
+      const nome = `Nº ${o.numero}`;
+      avisoTela(valor
+        ? `${nome}: fica pronto em ${dataBR(valor)}.${res.local ? " (Guardado só neste aparelho por enquanto.)" : ""}`
+        : `${nome}: data de pronto apagada.`, true);
+      desenharPainel();
+    });
+    caixa.append(aviso, rotulo);
+    return caixa;
   }
   function desenharProducao(docs) {
     const caixaKpis = document.querySelector("#kpis-producao");
@@ -989,6 +1062,12 @@
       sub.className = "kpi__sub";
       sub.textContent = reais.format(soma);
       cartao.append(topo, valor, sub);
+      if (e.atrasados) {
+        const at = document.createElement("span");
+        at.className = "prazo prazo--atrasado kpi__atrasados";
+        at.textContent = plural(e.atrasados, "atrasado", "atrasados");
+        cartao.appendChild(at);
+      }
       cartoes.push(cartao);
 
       const coluna = document.createElement("section");
@@ -1005,10 +1084,16 @@
       const somaTxt = paragrafo("coluna__soma", contados.length
         ? reais.format(soma) + (e.recentes ? " · últimos 30 dias" : "")
         : e.recentes ? "Nada instalado nos últimos 30 dias" : "Nada nesta etapa");
+      if (e.atrasados) {
+        const at = document.createElement("span");
+        at.className = "prazo prazo--atrasado coluna__atrasados";
+        at.textContent = plural(e.atrasados, "atrasado", "atrasados");
+        somaTxt.append(" ", at);
+      }
       const ul = document.createElement("ul");
       ul.className = "coluna__lista";
       const aberta = etapasAbertas.has(e.nome);
-      (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o)));
+      (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o, e.prazo)));
       if (!contados.length) ul.appendChild(itemVazio("Nenhum pedido aqui agora."));
       coluna.append(cab, somaTxt, ul);
       if (contados.length > maxFichas) {
