@@ -9,7 +9,7 @@
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/favicon-180.png">
   <!-- Recibos guardados no documento e aba Financeiro do painel -->
-  <link rel="stylesheet" href="css/financeiro.css?v=3">
+  <link rel="stylesheet" href="css/financeiro.css?v=4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -72,14 +72,9 @@
       <p class="menu__grupo">Operação</p>
       <button type="button" class="menu__item" data-tela="producao" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
       <button type="button" class="menu__item" data-tela="recibo" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
-      <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js), um item para cada parte.
-           data-so-adm: só o administrador vê -->
-      <p class="menu__grupo" data-grupo="financeiro" hidden>Financeiro</p>
-      <button type="button" class="menu__item" data-tela="financeiro" data-parte="resumo" title="Resumo financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Resumo</span></button>
-      <button type="button" class="menu__item" data-tela="financeiro" data-parte="receber" title="Contas a receber" hidden><svg class="ico"><use href="#i-receber"/></svg><span>Contas a receber</span></button>
-      <button type="button" class="menu__item" data-tela="financeiro" data-parte="pagar" data-so-adm title="Contas a pagar" hidden><svg class="ico"><use href="#i-pagar"/></svg><span>Contas a pagar</span></button>
-      <button type="button" class="menu__item" data-tela="financeiro" data-parte="ofx" data-so-adm title="Importar OFX" hidden><svg class="ico"><use href="#i-banco"/></svg><span>Importar OFX</span></button>
-      <button type="button" class="menu__item" data-tela="financeiro" data-parte="relatorio" data-so-adm title="Relatório" hidden><svg class="ico"><use href="#i-relatorio"/></svg><span>Relatório</span></button>
+      <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js). Um item só, que abre a
+           tela principal dela (Importar extrato e Relatório abrem de dentro, com "Voltar ao Financeiro") -->
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="resumo" title="Financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Financeiro</span></button>
       <div class="menu__rodape">
         <button type="button" class="menu__item" id="abrir-acessos" title="Acessos" hidden><svg class="ico"><use href="#i-acessos"/></svg><span>Acessos</span></button>
         <div class="menu__usuario">
@@ -528,6 +523,6 @@
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <script src="js/fin-dados.js?v=1" defer></script>
   <script src="js/fin-relatorio.js?v=1" defer></script>
-  <script src="js/financeiro.js?v=4" defer></script>
+  <script src="js/financeiro.js?v=5" defer></script>
 </body>
 </html>

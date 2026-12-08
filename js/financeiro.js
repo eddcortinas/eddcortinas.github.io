@@ -1,11 +1,13 @@
 /* =========================================================
    EDD Cortinas — aba Financeiro do painel do gerador
-   Partes (menu "Financeiro" do lado e a fileira de botões em cima da aba):
-   - Resumo: recebido no mês, a receber e recebido no ano (todos). Para o administrador, também pago no
-     mês, saldo do mês, a pagar, as contas vencidas e dos próximos 7 dias e o "Enviar ao EddFinança".
-   - Contas a receber: pedidos com saldo ("Registrar entrada"/"Registrar pagamento" abre o pedido já no
-     recibo), outras contas a receber (administrador) e o que foi recebido no mês.
-   - Contas a pagar, Importar OFX e Relatório: só o administrador.
+   Uma tela só (parte "resumo"), de cima para baixo:
+   - O mês: Entrou, Saiu e Sobrou (quem não é administrador vê Entrou e Falta receber).
+   - A receber (pedidos com saldo e contas avulsas a receber) e A pagar (só o administrador), lado a lado,
+     com um botão por linha: Recebi ou Paguei. Tocar no nome abre o pedido ou a conta (editar).
+   - Movimentos do mês: tudo o que entrou e saiu, por data, como um extrato (Tudo, Entradas ou Saídas).
+   - Mais opções (só o administrador): Importar extrato do banco e Relatório do mês, que abrem numa tela
+     própria com "Voltar ao Financeiro" (partes "ofx" e "relatorio"), e Enviar ao EddFinança.
+   O menu do lado tem um item só ("Financeiro"), que volta para a tela principal.
    Os recebimentos dos pedidos saem dos recibos guardados em cada documento ("Só guardar", ou "Baixar recibo"
    com "Guardar no documento" marcado). Quem lê os recibos é o js/orcamento.js (recibosDoDoc, extrasDoDoc,
    recibosPorLer, buscarRecibosQueFaltam). As contas avulsas e a leitura do OFX ficam no js/fin-dados.js;
@@ -18,16 +20,14 @@
 (() => {
   const EDDFIN = "https://eddfin.com.br";
   const DIAS_ENVIO = 90; // recibos que vão no "Enviar ao EddFinança" (os mais antigos ficam como estão lá)
-  const MAX_LINHAS = 8;
-  const MAX_RESUMO = 5;
+  const MAX_LINHAS = 6;  // A receber e A pagar (o resto no "Mostrar todos")
+  const MAX_MOV = 10;    // Movimentos do mês
   const APROVADOS = new Set(["Aprovado", "Em produção", "Pronto", "Instalado"]);
   const RE_ID = /^[A-Za-z0-9_-]{1,40}$/;
   const PARTES = [
-    { id: "resumo", nome: "Resumo" },
-    { id: "receber", nome: "Contas a receber" },
-    { id: "pagar", nome: "Contas a pagar", adm: true },
-    { id: "ofx", nome: "Importar OFX", adm: true },
-    { id: "relatorio", nome: "Relatório", adm: true },
+    { id: "resumo", nome: "Financeiro" },
+    { id: "ofx", nome: "Importar extrato do banco", adm: true },
+    { id: "relatorio", nome: "Relatório do mês", adm: true },
   ];
   const CHAVE_PARTE = "edd-orcamento-fin-parte";
   const abertas = new Set(); // listas com "Mostrar todos" aberto
@@ -39,6 +39,8 @@
   let parteAtual = "resumo";
   try { parteAtual = sessionStorage.getItem(CHAVE_PARTE) || "resumo"; } catch (e) {}
   let extrato = null; // importação do OFX em andamento: { ofx, ex, mudancas: Map(ofxId -> { marcado, categoria }) }
+  let filtroMov = "tudo"; // Movimentos do mês: "tudo", "entradas" ou "saidas"
+  let tempoAviso = 0;
 
   const D = () => window.finDados;
   const secao = (opcoes) => (opcoes && opcoes.secao) || document.querySelector('[data-painel-aba="financeiro"]');
@@ -70,7 +72,6 @@
     return b;
   }
   function por(id, texto) { const e = document.getElementById(id); if (e) e.textContent = texto; }
-  const qtd = (n, um, varios) => `QTD ${n} ${n === 1 ? um : varios}`;
 
   /* ---------- Partes ---------- */
   const permitida = (id) => { const p = PARTES.find((x) => x.id === id); return !!p && (!p.adm || ehAdm()); };
@@ -91,77 +92,80 @@
   }
 
   /* ---------- Estrutura da aba (montada uma vez) ---------- */
-  function cartaoKpi(classe, titulo, idValor, idSub, idPilula) {
-    const a = criar("article", `kpi fin__kpi ${classe}`);
-    const topo = criar("div", "kpi__topo");
-    topo.append(criar("h2", "", titulo));
-    const pilula = criar("span", "kpi__mes");
-    pilula.id = idPilula;
-    topo.appendChild(pilula);
-    const valor = criar("strong", "kpi__valor", "-");
-    valor.id = idValor;
-    const sub = criar("span", "kpi__sub", "QTD -");
-    sub.id = idSub;
-    a.append(topo, valor, sub);
-    return a;
-  }
-  // Cartão com título, um link à direita (opcional) e a lista
-  function cartaoLista(idLista, titulo, idTitulo, link) {
-    const c = criar("section", "cartao fin__cartao");
-    c.setAttribute("aria-labelledby", idTitulo);
-    const topo = criar("div", "cartao__topo");
-    const h2 = criar("h2", "", titulo);
-    h2.id = idTitulo;
-    topo.appendChild(h2);
-    if (link) topo.appendChild(botao(link.texto, "link-botao", () => irParaParte(link.parte, true)));
-    const ul = criar("ul", "docs fin__lista");
-    ul.id = idLista;
-    c.append(topo, ul);
-    return c;
-  }
-  // Título da parte, explicação e o botão de nova conta
-  function barra(titulo, texto, acao) {
-    const b = criar("div", "fin__barra");
-    const t = criar("div", "fin__barra-texto");
-    t.append(criar("h2", "", titulo), criar("p", "dica", texto));
-    b.appendChild(t);
-    if (acao) {
-      const n = botao("", "btn btn--primario fin__nova", acao.fazer);
-      n.id = acao.id;
-      n.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-mais"/></svg>';
-      n.appendChild(criar("span", "", acao.texto));
-      b.appendChild(n);
-    }
+  function botaoMais(texto, classe, id, acao) {
+    const b = botao("", classe, acao);
+    b.id = id;
+    b.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-mais"/></svg>';
+    b.appendChild(criar("span", "", texto));
     return b;
   }
+  // Um dos números do mês (Entrou, Saiu, Sobrou ou Falta receber)
+  function numeroMes(id, rotulo) {
+    const d = criar("div", `fin-mes__num fin-mes__num--${id}`);
+    d.id = `fin-${id}`;
+    const r = criar("span", "fin-mes__rotulo", rotulo);
+    r.id = `fin-${id}-rotulo`;
+    const v = criar("strong", "fin-mes__valor", "-");
+    v.id = `fin-${id}-valor`;
+    const s = criar("small", "fin-mes__sub", "");
+    s.id = `fin-${id}-sub`;
+    d.append(r, v, s);
+    return d;
+  }
+  // A receber ou A pagar: título, quantas são, total, aviso das atrasadas e a lista
+  function cartaoContas(tipo, titulo) {
+    const c = criar("section", `cartao fin-contas fin-contas--${tipo}`);
+    c.id = `fin-cartao-${tipo}`;
+    c.setAttribute("aria-labelledby", `fin-${tipo}-titulo`);
+    const topo = criar("header", "fin-contas__topo");
+    const t = criar("div");
+    const h3 = criar("h3", "", titulo);
+    h3.id = `fin-${tipo}-titulo`;
+    const sub = criar("small", "", "");
+    sub.id = `fin-${tipo}-sub`;
+    t.append(h3, sub);
+    const total = criar("strong", "fin-contas__total", "");
+    total.id = `fin-${tipo}-total`;
+    topo.append(t, total);
+    const alerta = criar("p", "fin-contas__alerta");
+    alerta.id = `fin-${tipo}-alerta`;
+    alerta.hidden = true;
+    const ul = criar("ul", "fin-contas__lista");
+    ul.id = `fin-${tipo}-lista`;
+    c.append(topo, alerta, ul);
+    return c;
+  }
+  // Botão grande de "Mais opções": ícone, título e uma linha de explicação
+  function ferramenta(id, icone, titulo, texto, acao) {
+    const b = botao("", "fin-ferr__item", acao);
+    b.id = id;
+    b.innerHTML = `<span class="fin-ferr__ico" aria-hidden="true"><svg class="ico"><use href="#${icone}"/></svg></span>`;
+    b.append(criar("b", "", titulo), criar("small", "", texto));
+    return b;
+  }
+  // Topo das telas de Importar e do Relatório
+  const voltar = () => botao("‹ Voltar ao Financeiro", "link-botao fin-voltar", () => irParaParte("resumo", true));
 
   function montar(s) {
     if (s.querySelector(".fin")) return;
-    const nav = criar("nav", "fin-nav");
-    nav.setAttribute("aria-label", "Partes do Financeiro");
-    PARTES.forEach((p) => {
-      const b = botao(p.nome, "fin-nav__item", () => irParaParte(p.id));
-      b.dataset.parte = p.id;
-      if (p.adm) b.dataset.soAdm = "";
-      nav.appendChild(b);
-    });
     const estado = criar("p", "dica fin__estado");
     estado.id = "fin-estado";
     estado.setAttribute("role", "status");
     estado.hidden = true;
-    const aviso = criar("p", "fin__aviso");
+    // Recado depois de salvar (embaixo da tela, some sozinho), às vezes com "Desfazer"
+    const aviso = criar("div", "fin__aviso");
     aviso.id = "fin-aviso";
     aviso.setAttribute("role", "status");
     aviso.hidden = true;
-    // Servidor ainda sem as contas (rota /financeiro): aviso no lugar das partes que dependem delas
+    // Servidor ainda sem as contas (rota /financeiro): aviso no lugar de Importar e do Relatório
     const semServidor = criar("section", "cartao fin__sem-servidor");
     semServidor.id = "fin-sem-servidor";
     semServidor.hidden = true;
-    semServidor.append(criar("h2", "", "Contas a pagar ainda não estão ligadas"),
+    semServidor.append(voltar(), criar("h2", "", "As contas a pagar ainda não estão ligadas"),
       criar("p", "dica", "O servidor do gerador ainda não guarda as contas a pagar e a receber. Assim que a atualização do servidor for publicada, elas aparecem aqui."));
 
     const caixa = criar("div", "fin");
-    caixa.append(nav, estado, aviso, semServidor, montarResumo(), montarReceber(), montarPagar(), montarOfx(), montarRelatorio());
+    caixa.append(estado, aviso, semServidor, montarPrincipal(), montarOfx(), montarRelatorio());
     s.appendChild(caixa);
     // "Atualizar" do painel também busca as contas de novo
     const atualizar = document.querySelector("#painel-atualizar");
@@ -174,60 +178,69 @@
     return d;
   }
 
-  function montarResumo() {
+  function montarPrincipal() {
     const d = parteDiv("resumo");
-    const kpis = criar("div", "kpis fin__kpis");
-    kpis.append(
-      cartaoKpi("fin__kpi--recebido", "Recebido", "fin-rec-valor", "fin-rec-qtd", "fin-rec-mes"),
-      cartaoKpi("fin__kpi--areceber", "A receber", "fin-falta-valor", "fin-falta-qtd", "fin-falta-quando"),
-      cartaoKpi("fin__kpi--ano", "Recebido no ano", "fin-ano-valor", "fin-ano-qtd", "fin-ano"),
-    );
-    const adm = criar("div", "kpis fin__kpis fin__kpis--adm");
-    adm.id = "fin-kpis-adm";
-    adm.hidden = true;
-    adm.append(
-      cartaoKpi("fin__kpi--pago", "Pago", "fin-pago-valor", "fin-pago-qtd", "fin-pago-mes"),
-      cartaoKpi("fin__kpi--saldo", "Saldo", "fin-saldo-valor", "fin-saldo-sub", "fin-saldo-mes"),
-      cartaoKpi("fin__kpi--apagar", "A pagar", "fin-apagar-valor", "fin-apagar-qtd", "fin-apagar-quando"),
-    );
-    const vencendo = cartaoLista("fin-vencendo", "Contas a pagar: vencidas e dos próximos 7 dias", "fin-vencendo-titulo", { texto: "Ver todas", parte: "pagar" });
-    vencendo.id = "fin-cartao-vencendo";
-    vencendo.hidden = true;
-    const falta = cartaoLista("fin-falta", "Falta receber", "fin-falta-titulo", { texto: "Ver todas", parte: "receber" });
-    const dica = criar("p", "dica fin__dica",
-      `Os recebimentos dos pedidos entram aqui pelo recibo: "Só guardar", ou "Baixar recibo" com "Guardar no documento" marcado ` +
-      `(a partir de ${dataBR(INICIO_RECIBOS)}). "A receber" são os pedidos aprovados desde ${dataBR(INICIO_RECIBOS)} ` +
-      `e os que já têm recibo, enquanto não forem pagos por completo. No cartão de crédito, o recebido já vem sem a taxa ` +
-      `da máquina (o cliente paga o valor cheio).`);
-    d.append(kpis, adm, montarEnvio(), vencendo, falta, dica);
-    return d;
-  }
-  function montarReceber() {
-    const d = parteDiv("receber");
-    const b = barra("Contas a receber", "Os pedidos com saldo vêm do gerador. Outras entradas (um serviço avulso, um reembolso) entram em \"Nova conta a receber\".",
-      { id: "fin-nova-receber", texto: "Nova conta a receber", fazer: () => abrirConta({ tipo: "receber" }) });
-    const pedidos = cartaoLista("fin-falta-todos", "Pedidos com saldo", "fin-pedidos-titulo");
-    const avulsas = cartaoLista("fin-receber-abertas", "Outras contas a receber", "fin-avulsas-titulo");
-    avulsas.id = "fin-cartao-avulsas";
-    const recebidos = cartaoLista("fin-recibos", "Recebidos no mês", "fin-recibos-titulo");
-    d.append(b, pedidos, avulsas, recebidos);
-    return d;
-  }
-  function montarPagar() {
-    const d = parteDiv("pagar");
-    const b = barra("Contas a pagar", "Aluguel, fornecedores, luz, impostos... Toque em \"Paguei\" quando pagar. O extrato do banco (OFX) também dá baixa nelas.",
-      { id: "fin-nova-pagar", texto: "Nova conta a pagar", fazer: () => abrirConta({ tipo: "pagar" }) });
-    const kpis = criar("div", "kpis fin__kpis");
-    kpis.append(
-      cartaoKpi("fin__kpi--vencidas", "Vencidas", "fin-pg-vencidas-valor", "fin-pg-vencidas-qtd", "fin-pg-vencidas-quando"),
-      cartaoKpi("fin__kpi--semana", "Próximos 7 dias", "fin-pg-semana-valor", "fin-pg-semana-qtd", "fin-pg-semana-quando"),
-      cartaoKpi("fin__kpi--pago", "Pago", "fin-pg-pagas-valor", "fin-pg-pagas-qtd", "fin-pg-pagas-mes"),
-    );
-    const vencidas = cartaoLista("fin-pagar-vencidas", "Vencidas", "fin-pagar-vencidas-titulo");
-    vencidas.id = "fin-cartao-vencidas";
-    const abertas2 = cartaoLista("fin-pagar-abertas", "A vencer", "fin-pagar-abertas-titulo");
-    const pagas = cartaoLista("fin-pagar-pagas", "Pagas no mês", "fin-pagar-pagas-titulo");
-    d.append(b, kpis, vencidas, abertas2, pagas);
+    // Mês e os botões de conta nova
+    const topo = criar("div", "fin-topo");
+    const t = criar("div", "fin-topo__texto");
+    const h2 = criar("h2", "fin-topo__titulo", "");
+    h2.id = "fin-titulo";
+    t.append(h2, criar("p", "dica", "O que entrou e saiu no mês, e o que ainda falta receber e pagar."));
+    const novas = criar("div", "fin-topo__novas");
+    novas.id = "fin-novas";
+    novas.append(
+      botaoMais("Conta a receber", "btn btn--linha", "fin-nova-receber", () => abrirConta({ tipo: "receber" })),
+      botaoMais("Conta a pagar", "btn btn--primario", "fin-nova-pagar", () => abrirConta({ tipo: "pagar" })));
+    topo.append(t, novas);
+    // Os números do mês
+    const mes = criar("section", "cartao fin-mes");
+    mes.id = "fin-mes";
+    mes.setAttribute("aria-labelledby", "fin-titulo");
+    mes.append(numeroMes("entrou", "Entrou"), numeroMes("saiu", "Saiu"), numeroMes("sobrou", "Sobrou"), numeroMes("falta", "Falta receber"));
+    // A receber e A pagar, lado a lado
+    const colunas = criar("div", "fin-colunas");
+    colunas.id = "fin-colunas";
+    colunas.append(cartaoContas("receber", "A receber"), cartaoContas("pagar", "A pagar"));
+    // Movimentos do mês
+    const mov = criar("section", "cartao fin-mov");
+    mov.setAttribute("aria-labelledby", "fin-mov-titulo");
+    const movTopo = criar("header", "fin-mov__topo");
+    const movH3 = criar("h3", "", "Movimentos do mês");
+    movH3.id = "fin-mov-titulo";
+    const filtro = criar("div", "fin-filtro");
+    filtro.id = "fin-filtro";
+    filtro.setAttribute("role", "group");
+    filtro.setAttribute("aria-label", "Mostrar nos movimentos");
+    [["tudo", "Tudo"], ["entradas", "Entradas"], ["saidas", "Saídas"]].forEach(([id, texto]) => {
+      const b = botao(texto, "fin-filtro__item", () => { filtroMov = id; redesenhar(); });
+      b.dataset.filtro = id;
+      filtro.appendChild(b);
+    });
+    movTopo.append(movH3, filtro);
+    const movLista = criar("ul", "fin-mov__lista");
+    movLista.id = "fin-mov-lista";
+    mov.append(movTopo, movLista);
+    // Mais opções (só o administrador)
+    const ferr = criar("section", "fin-ferr");
+    ferr.id = "fin-ferramentas";
+    ferr.setAttribute("aria-label", "Mais opções");
+    ferr.append(
+      ferramenta("fin-ir-ofx", "i-banco", "Importar extrato do banco", "Dá baixa nas contas sozinho", () => irParaParte("ofx", true)),
+      ferramenta("fin-ir-relatorio", "i-relatorio", "Relatório do mês", "Gastos por categoria, em PDF", () => irParaParte("relatorio", true)),
+      ferramenta("fin-eddfin", "i-seta", "Enviar ao EddFinança", "Leva os recebimentos para o app", enviar));
+    const msg = criar("p", "fin__envio-msg");
+    msg.id = "fin-envio-msg";
+    msg.setAttribute("role", "status");
+    msg.hidden = true;
+    // Como os números são feitos (fechado; abre ao tocar)
+    const ajuda = criar("details", "fin-ajuda");
+    ajuda.append(criar("summary", "", "Como esses números são calculados?"), criar("p", "dica",
+      `Entrou: os recibos dos pedidos com data no mês ("Só guardar", ou "Baixar recibo" com "Guardar no documento" marcado, ` +
+      `a partir de ${dataBR(INICIO_RECIBOS)}) e as contas a receber marcadas como recebidas. No cartão de crédito, conta o que ` +
+      `entra no caixa, já sem a taxa da máquina (o cliente paga o valor cheio). Saiu: as contas a pagar marcadas como pagas no mês. ` +
+      `Sobrou: o que entrou menos o que saiu. A receber: os pedidos aprovados desde ${dataBR(INICIO_RECIBOS)} e os que já têm ` +
+      `recibo, enquanto não forem pagos por completo, e as contas a receber em aberto.`));
+    d.append(topo, mes, colunas, mov, ferr, msg, ajuda);
     return d;
   }
   function montarOfx() {
@@ -258,38 +271,15 @@
     conferir.id = "fin-ofx-conferir";
     conferir.setAttribute("aria-labelledby", "fin-ofx-titulo");
     conferir.hidden = true;
-    d.append(inicio, conferir);
+    d.append(voltar(), inicio, conferir);
     return d;
   }
   function montarRelatorio() {
     const d = parteDiv("relatorio");
     const caixa = criar("div", "fin-rel");
     caixa.id = "fin-relatorio";
-    d.appendChild(caixa);
+    d.append(voltar(), caixa);
     return d;
-  }
-
-  // Só para o administrador: leva os recibos e o que falta receber para o EddFinança
-  function montarEnvio() {
-    const c = criar("section", "cartao fin__envio");
-    c.id = "fin-envio";
-    c.setAttribute("aria-labelledby", "fin-envio-titulo");
-    c.hidden = true;
-    const texto = criar("div", "fin__envio-texto");
-    const h2 = criar("h2", "", "EddFinança");
-    h2.id = "fin-envio-titulo";
-    texto.append(h2, criar("p", "dica",
-      `Leva os recibos dos últimos ${DIAS_ENVIO} dias e o que falta receber de cada pedido. Lá, confira e toque em Importar.`));
-    const b = criar("button", "btn btn--primario fin__enviar", "Enviar ao EddFinança");
-    b.type = "button";
-    b.id = "fin-eddfin";
-    b.addEventListener("click", enviar);
-    const msg = criar("p", "fin__envio-msg");
-    msg.id = "fin-envio-msg";
-    msg.setAttribute("role", "status");
-    msg.hidden = true;
-    c.append(texto, b, msg);
-    return c;
   }
 
   /* ---------- Números dos pedidos ---------- */
@@ -352,84 +342,85 @@
   }
 
   /* ---------- Linhas das listas ---------- */
-  function etiquetaDoc(o) {
-    const e = criar("span", `salvos__tipo docs__tag${o.tipo === "Pedido" ? " salvos__tipo--pedido" : ""}`);
-    e.textContent = rotuloDoc(o);
-    return e;
+  const PARTE_CURTA = { total: "Pagamento total", entrada: "Entrada", restante: "Restante" };
+  const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  const CLASSE_STATUS = { "Aprovado": "aprovado", "Em produção": "producao", "Pronto": "pronto", "Instalado": "instalado" };
+  // Selo da esquerda: uma palavra e, embaixo, a data (se tiver)
+  function selo(classe, palavra, data) {
+    const s = criar("span", `status-tag fin-selo${classe ? ` ${classe}` : ""}`);
+    s.appendChild(criar("b", "", palavra));
+    if (data) s.appendChild(criar("span", "", data));
+    return s;
   }
-  // acao (lista "Falta receber"): { texto, entrada } -> botão que abre o pedido já no recibo, ao lado do "Abrir"
-  function linha(o, detalhe, valor, classeValor, acao) {
-    const li = document.createElement("li");
-    const cliente = criar("span", "docs__cliente", o.cliente || "sem nome");
-    const info = criar("small");
-    info.append(...detalhe);
-    cliente.appendChild(info);
-    const v = criar("span", `docs__valor${classeValor ? ` ${classeValor}` : ""}`, valor);
-    const abrir = botao("Abrir", "btn btn--linha docs__abrir", () => abrirSalvo(o.id, o.total),
-      `Abrir ${o.tipo === "Pedido" ? "o pedido" : "o orçamento"} de ${o.cliente || "sem nome"}`);
-    if (!acao) {
-      li.append(etiquetaDoc(o), cliente, v, abrir);
-      return li;
-    }
-    const registrar = botao(acao.texto, "btn btn--primario fin__registrar", () => abrirParaReceber(o.id, { entrada: acao.entrada }),
-      `${acao.texto} de ${o.cliente || "sem nome"}`);
-    const acoes = criar("div", "fin__acoes");
-    acoes.append(registrar, abrir);
-    li.classList.add("fin__com-acoes");
-    li.append(etiquetaDoc(o), cliente, v, acoes);
+  // Quando vence uma conta em aberto: Atrasada, Hoje, Amanhã, o dia da semana (até 6 dias) ou Vence
+  function seloVencimento(c, h) {
+    if (c.venc < h) return selo("status-tag--perdido", "Atrasada", dataCurta(c.venc));
+    if (c.venc === h) return selo("status-tag--pronto", "Hoje");
+    const d = D().dias(h, c.venc);
+    if (d === 1) return selo("status-tag--pronto", "Amanhã", dataCurta(c.venc));
+    if (d <= 6) return selo("", DIAS_SEMANA[new Date(`${c.venc}T12:00:00`).getDay()], dataCurta(c.venc));
+    return selo("", "Vence", dataCurta(c.venc));
+  }
+  // Nome (cliente ou descrição) que abre o pedido ou a conta, e a linha de detalhe embaixo
+  function quem(texto, rotulo, abrir, detalhe) {
+    const q = criar("div", "fin-linha__quem");
+    q.append(botao(texto, "fin-linha__nome", abrir, rotulo), criar("small", "", detalhe));
+    return q;
+  }
+  const abrirDoc = (o) => () => abrirSalvo(o.id, o.total);
+  const rotuloAbrir = (o) => `Abrir ${o.tipo === "Pedido" ? "o pedido" : "o orçamento"} de ${o.cliente || "sem nome"}`;
+  // Pedido com saldo: situação, cliente, nº e quanto já pagou, quanto falta e "Recebi" (abre o pedido no recibo)
+  function linhaPedido({ o, recebido, falta }) {
+    const li = criar("li", "fin-linha");
+    const status = !o.status || o.status === "Orçamento" ? "Em aberto" : o.status;
+    const cliente = o.cliente || "sem nome";
+    li.append(
+      selo(CLASSE_STATUS[o.status] ? `status-tag--${CLASSE_STATUS[o.status]}` : "", status),
+      quem(cliente, rotuloAbrir(o), abrirDoc(o), `${rotuloDoc(o)} · ${recebido ? `já pagou ${reais.format(recebido)}` : "ainda não pagou nada"}`),
+      criar("span", "fin-linha__valor", reais.format(falta)),
+      botao("Recebi", "btn btn--primario fin-linha__acao", () => abrirParaReceber(o.id, { entrada: !recebido }), `Recebi de ${cliente}`));
     return li;
   }
-  function linhaRecibo({ r, o }) {
-    const tx = taxaDoRecibo(r);
-    const detalhe = [[NOME_PARTE[r.parte], dataBR(r.data), textoForma(r), r.numero].filter(Boolean).join(" · ")];
-    if (tx.desconto) {
-      detalhe.push(criar("span", "fin__taxa",
-        `Cliente pagou ${reais.format(r.valor)} · taxa da máquina ${textoTaxa(tx.taxa)}: ${reais.format(tx.desconto)}`));
-    }
-    return linha(o, detalhe, reais.format(tx.liquido));
-  }
-  function linhaFalta({ o, lista, recebido, entrada, falta }) {
-    const status = criar("span", "status-tag", !o.status || o.status === "Orçamento" ? "Em aberto" : o.status);
-    const classe = { "Aprovado": "aprovado", "Em produção": "producao", "Pronto": "pronto", "Instalado": "instalado" }[o.status];
-    if (classe) status.classList.add(`status-tag--${classe}`);
-    // "Entrada de R$ 500,00 em 28/11 · falta", "Recebido R$ 1.500,00 de R$ 2.000,00 · falta" ou "Nenhuma entrada ainda · falta"
-    const quanto = !recebido ? "Nenhuma entrada ainda · falta "
-      : entrada >= recebido
-        ? `Entrada de ${reais.format(entrada)}${lista.length === 1 ? ` em ${dataBR(lista[0].data).slice(0, 5)}` : ""} · falta `
-        : `Recebido ${reais.format(recebido)} de ${reais.format(o.total || 0)} · falta `;
-    const acao = recebido ? { texto: "Registrar pagamento", entrada: false } : { texto: "Registrar entrada", entrada: true };
-    return linha(o, [quanto, criar("strong", "", reais.format(falta)), " ", status], reais.format(falta), "fin__falta", acao);
-  }
-  // Conta avulsa: situação (vence, venceu, paga), descrição, valor e Paguei/Recebi, Desfazer e Editar
+  // Conta avulsa em aberto: quando vence, descrição (abre para editar), categoria, valor e Paguei/Recebi
   function linhaConta(c) {
     const h = hoje();
-    const sit = D().situacao(c, h);
-    const li = criar("li", "fin__com-acoes fin-conta");
+    const li = criar("li", "fin-linha fin-conta");
     li.dataset.conta = c.id;
-    const tag = criar("span", "status-tag docs__tag fin-conta__tag");
-    if (sit === "paga") { tag.classList.add("status-tag--aprovado"); tag.textContent = `${c.tipo === "pagar" ? "Pago" : "Recebido"} ${dataCurta(c.pagoEm)}`; }
-    else if (sit === "vencida") { tag.classList.add("status-tag--perdido"); tag.textContent = `Venceu ${dataCurta(c.venc)}`; }
-    else if (sit === "hoje") { tag.classList.add("status-tag--pronto"); tag.textContent = "Vence hoje"; }
-    else tag.textContent = `Vence ${dataCurta(c.venc)}`;
-    const desc = criar("span", "docs__cliente", c.descricao);
-    const info = [c.categoria];
-    if (sit === "vencida") { const d = D().dias(c.venc, h); info.push(d === 1 ? "venceu ontem" : `venceu há ${d} dias`); }
-    if (c.pago && c.forma) info.push(c.forma);
-    if (c.ofxId) info.push(c.banco ? `extrato ${c.banco}` : "extrato do banco");
-    if (c.obs) info.push(c.obs);
-    desc.appendChild(criar("small", "", info.filter(Boolean).join(" · ")));
-    const valor = criar("span", `docs__valor${sit === "vencida" ? " fin__vencida" : ""}`, reais.format(c.valor));
-    const acoes = criar("div", "fin__acoes");
-    const nome = c.descricao;
-    if (!c.pago) {
-      const t = c.tipo === "pagar" ? "Paguei" : "Recebi";
-      acoes.appendChild(botao(t, "btn btn--primario fin__pagar", () => abrirPagamento(c), `${t}: ${nome}`));
-    } else if (c.origem !== "ofx") {
-      acoes.appendChild(botao("Desfazer", "btn btn--linha", () => desfazer(c), `Desfazer o ${c.tipo === "pagar" ? "pagamento" : "recebimento"} de ${nome}`));
-    }
-    acoes.appendChild(botao("Editar", "btn btn--linha", () => abrirConta({ conta: c }), `Editar ${nome}`));
-    li.append(tag, desc, valor, acoes);
+    const t = c.tipo === "pagar" ? "Paguei" : "Recebi";
+    li.append(
+      seloVencimento(c, h),
+      quem(c.descricao, `Editar ${c.descricao}`, () => abrirConta({ conta: c }), [c.categoria, c.obs].filter(Boolean).join(" · ")),
+      criar("span", `fin-linha__valor${c.venc < h ? " fin__vencida" : ""}`, reais.format(c.valor)),
+      botao(t, "btn btn--primario fin-linha__acao", () => abrirPagamento(c), `${t}: ${c.descricao}`));
     return li;
+  }
+  // Movimento do mês: dia, quem, de onde veio e o valor (+ entrou, − saiu)
+  function linhaMov(m) {
+    const li = criar("li", "fin-mov__linha");
+    li.append(criar("span", "fin-mov__dia", ddmm(m.data)), quem(m.nome, m.rotulo, m.abrir, m.detalhe),
+      criar("span", m.entrada ? "fin-mov__entra" : "fin-mov__sai", `${m.entrada ? "+" : "−"} ${reais.format(m.valor)}`));
+    return li;
+  }
+  // Tudo o que entrou e saiu no mês, do mais novo ao mais antigo
+  function listaMovimentos(n, k) {
+    const itens = [];
+    n.doMes.forEach(({ r, o }) => {
+      const tx = taxaDoRecibo(r);
+      itens.push({
+        data: r.data, em: String(r.em || ""), entrada: true, valor: tx.liquido,
+        nome: o.cliente || "sem nome", rotulo: rotuloAbrir(o), abrir: abrirDoc(o),
+        detalhe: [`${PARTE_CURTA[r.parte] || "Pagamento"} do ${rotuloDoc(o)}`, textoForma(r),
+          tx.desconto ? `já sem a taxa de ${reais.format(tx.desconto)}` : ""].filter(Boolean).join(" · "),
+      });
+    });
+    const daConta = (c, entrada) => ({
+      data: c.pagoEm, em: String(c.criado || ""), entrada, valor: c.valor,
+      nome: c.descricao, rotulo: `Editar ${c.descricao}`, abrir: () => abrirConta({ conta: c }),
+      detalhe: [c.categoria, c.forma, c.ofxId ? (c.banco ? `extrato ${c.banco}` : "extrato do banco") : ""].filter(Boolean).join(" · "),
+    });
+    k.recebidasMes.forEach((c) => itens.push(daConta(c, true)));
+    k.pagasMes.forEach((c) => itens.push(daConta(c, false)));
+    return itens.sort((a, b) => b.data.localeCompare(a.data) || b.em.localeCompare(a.em));
   }
   function vazio(texto) { return criar("li", "vazio", texto); }
   // Mostra as primeiras linhas e um botão para ver todas
@@ -462,24 +453,22 @@
     ultimo = { docs, opcoes };
     const adm = ehAdm();
     const atual = qualParte();
-    s.querySelectorAll(".fin-nav__item").forEach((b) => {
-      b.hidden = b.hasAttribute("data-so-adm") && !adm;
-      if (b.dataset.parte === atual) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
-    });
     s.querySelectorAll(".fin__parte").forEach((d) => { d.hidden = d.dataset.parte !== atual; });
-    document.getElementById("fin-envio").hidden = !adm;
-    document.getElementById("fin-eddfin").disabled = !salvosCarregados || lendo;
     // Contas avulsas: o administrador carrega na primeira vez (e no "Atualizar")
     const est = D().estado;
     if (adm && !est.carregado && !est.carregando && !est.erro) D().carregarContas().then(redesenhar);
-    const precisaContas = ["pagar", "ofx", "relatorio"].includes(atual);
-    document.getElementById("fin-sem-servidor").hidden = !(adm && est.semServidor && precisaContas);
-    s.querySelectorAll('.fin__parte[data-parte="pagar"], .fin__parte[data-parte="ofx"], .fin__parte[data-parte="relatorio"]')
-      .forEach((d) => { if (est.semServidor) d.hidden = true; });
+    // Importar e Relatório dependem das contas: sem a rota no servidor, o aviso fica no lugar
+    const semContas = adm && est.semServidor && (atual === "ofx" || atual === "relatorio");
+    document.getElementById("fin-sem-servidor").hidden = !semContas;
+    if (semContas) s.querySelector(`.fin__parte[data-parte="${atual}"]`).hidden = true;
+    document.getElementById("fin-ferramentas").hidden = !adm;
+    document.getElementById("fin-eddfin").disabled = !salvosCarregados || lendo;
+    por("fin-titulo", rotuloMes(mes));
+    por("fin-mov-titulo", `Movimentos de ${mesMinusculo(mes)}`);
 
     if (!salvosCarregados) {
-      ["fin-rec-valor", "fin-falta-valor", "fin-ano-valor"].forEach((id) => por(id, "-"));
-      ["fin-falta", "fin-falta-todos", "fin-recibos"].forEach((id) => { const ul = document.getElementById(id); if (ul) ul.replaceChildren(vazio("Carregando...")); });
+      ["fin-entrou-valor", "fin-saiu-valor", "fin-sobrou-valor", "fin-falta-valor"].forEach((id) => por(id, "-"));
+      ["fin-receber-lista", "fin-pagar-lista", "fin-mov-lista"].forEach((id) => { const ul = document.getElementById(id); if (ul) ul.replaceChildren(vazio("Carregando...")); });
       return;
     }
     carregar();
@@ -487,9 +476,7 @@
     const n = numeros(docs, mes);
     const k = numerosContas(mes);
     const contasProntas = !adm || (est.carregado && !est.semServidor);
-    desenharResumo(n, k, mes, adm, contasProntas);
-    if (atual === "receber") desenharReceber(n, k, mes, adm, contasProntas);
-    if (atual === "pagar") desenharPagar(k, mes, contasProntas);
+    desenharPrincipal(n, k, mes, adm, contasProntas);
     if (atual === "ofx") desenharOfx();
     if (atual === "relatorio" && window.finRelatorio) {
       window.finRelatorio.desenhar(document.getElementById("fin-relatorio"), {
@@ -498,107 +485,85 @@
     }
   }
 
-  function desenharResumo(n, k, mes, adm, contasProntas) {
-    por("fin-rec-mes", rotuloMes(mes));
-    por("fin-falta-quando", "Hoje");
-    por("fin-ano", mes.slice(0, 4));
-    const outras = adm ? k.somaRecebidasMes : 0;
-    por("fin-rec-valor", reais.format(centavos(n.somaMes + outras)));
-    por("fin-rec-qtd", qtd(n.doMes.length, "recibo", "recibos") + (n.taxaMes ? ` · taxa do cartão ${reais.format(n.taxaMes)}` : "")
-      + (k.recebidasMes.length ? ` · ${conta(k.recebidasMes.length, "outra entrada", "outras entradas")}` : ""));
-    por("fin-falta-valor", reais.format(centavos(n.somaFalta + k.somaAbertasReceber)));
-    por("fin-falta-qtd", qtd(n.aReceber.length, "pedido", "pedidos")
-      + (k.abertasReceber.length ? ` · ${conta(k.abertasReceber.length, "outra conta", "outras contas")}` : ""));
-    por("fin-ano-valor", reais.format(n.somaAno));
-    por("fin-ano-qtd", qtd(n.qtdAno, "recibo", "recibos") + (n.taxaAno ? ` · taxa do cartão ${reais.format(n.taxaAno)}` : ""));
+  function desenharPrincipal(n, k, mes, adm, contasProntas) {
+    const est = D().estado;
+    document.getElementById("fin-novas").hidden = !adm;
+    ["fin-nova-receber", "fin-nova-pagar"].forEach((id) => { document.getElementById(id).disabled = !contasProntas; });
 
-    const kAdm = document.getElementById("fin-kpis-adm");
-    kAdm.hidden = !adm;
-    document.getElementById("fin-cartao-vencendo").hidden = !adm;
+    // Os números do mês. Quem não é administrador: Entrou e Falta receber
+    const entrou = centavos(n.somaMes + k.somaRecebidasMes);
+    const qtdEntrou = n.doMes.length + k.recebidasMes.length;
+    const totalReceber = centavos(n.somaFalta + k.somaAbertasReceber);
+    por("fin-entrou-valor", reais.format(entrou));
+    por("fin-entrou-sub", !qtdEntrou ? "nada ainda" : conta(qtdEntrou, "recebimento", "recebimentos") + (n.taxaMes ? ", já sem a taxa do cartão" : ""));
+    document.getElementById("fin-mes").classList.toggle("fin-mes--dois", !adm);
+    document.getElementById("fin-saiu").hidden = !adm;
+    document.getElementById("fin-sobrou").hidden = !adm;
+    document.getElementById("fin-falta").hidden = adm;
+    const sobrou = document.getElementById("fin-sobrou");
+    if (!adm) {
+      por("fin-falta-valor", reais.format(totalReceber));
+      por("fin-falta-sub", conta(n.aReceber.length, "pedido com saldo", "pedidos com saldo"));
+    } else if (!contasProntas) {
+      por("fin-saiu-valor", "-");
+      por("fin-sobrou-valor", "-");
+      por("fin-saiu-sub", est.erro || (est.semServidor ? "falta ligar as contas no servidor" : "carregando as contas..."));
+      por("fin-sobrou-sub", "");
+      por("fin-sobrou-rotulo", "Sobrou");
+      sobrou.classList.remove("fin-mes__num--faltou");
+    } else {
+      const sobra = centavos(entrou - k.somaPagasMes);
+      por("fin-saiu-valor", reais.format(k.somaPagasMes));
+      por("fin-saiu-sub", k.pagasMes.length ? conta(k.pagasMes.length, "conta paga", "contas pagas") : "nenhuma conta paga");
+      // Saiu mais do que entrou: "Faltou", em vermelho
+      por("fin-sobrou-rotulo", sobra < 0 ? "Faltou" : "Sobrou");
+      por("fin-sobrou-valor", reais.format(Math.abs(sobra)));
+      por("fin-sobrou-sub", sobra < 0 ? "saiu mais do que entrou" : "o que entrou menos o que saiu");
+      sobrou.classList.toggle("fin-mes__num--faltou", sobra < 0);
+    }
+
+    // A receber: pedidos com saldo e contas avulsas, do mais antigo ao mais novo
+    por("fin-receber-total", reais.format(totalReceber));
+    por("fin-receber-sub", !n.aReceber.length && !k.abertasReceber.length ? "Ninguém está devendo agora"
+      : [n.aReceber.length ? conta(n.aReceber.length, "pedido", "pedidos") : "",
+        k.abertasReceber.length ? conta(k.abertasReceber.length, "conta avulsa", "contas avulsas") : ""].filter(Boolean).join(" e "));
+    const receber = [
+      ...n.aReceber.map((x) => ({ data: dataDoc(x.o), f: () => linhaPedido(x) })),
+      ...k.abertasReceber.map((c) => ({ data: c.venc, f: () => linhaConta(c) })),
+    ].sort((a, b) => a.data.localeCompare(b.data));
+    preencher(document.getElementById("fin-receber-lista"), "receber", receber.map((x) => x.f),
+      lendo ? "Lendo os recibos..." : "Nenhum pedido com saldo a receber.");
+
+    // A pagar (só o administrador), por vencimento, com o aviso das atrasadas
+    document.getElementById("fin-cartao-pagar").hidden = !adm;
+    document.getElementById("fin-colunas").classList.toggle("fin-colunas--uma", !adm);
     if (adm) {
-      por("fin-pago-mes", rotuloMes(mes));
-      por("fin-saldo-mes", rotuloMes(mes));
-      por("fin-apagar-quando", "Hoje");
+      const alerta = document.getElementById("fin-pagar-alerta");
       if (!contasProntas) {
-        ["fin-pago-valor", "fin-saldo-valor", "fin-apagar-valor"].forEach((id) => por(id, "-"));
-        por("fin-pago-qtd", D().estado.erro || (D().estado.semServidor ? "Contas ainda não ligadas" : "Carregando..."));
-        por("fin-saldo-sub", "");
-        por("fin-apagar-qtd", "");
-        document.getElementById("fin-vencendo").replaceChildren(vazio(D().estado.erro
-          || (D().estado.semServidor ? "As contas a pagar aparecem aqui quando o servidor for atualizado." : "Carregando as contas...")));
+        por("fin-pagar-total", "");
+        por("fin-pagar-sub", "");
+        alerta.hidden = true;
+        document.getElementById("fin-pagar-lista").replaceChildren(vazio(est.erro
+          || (est.semServidor ? "As contas a pagar aparecem aqui quando o servidor do gerador for atualizado." : "Carregando as contas...")));
       } else {
-        const entrou = centavos(n.somaMes + k.somaRecebidasMes);
-        const saldo = centavos(entrou - k.somaPagasMes);
-        por("fin-pago-valor", reais.format(k.somaPagasMes));
-        por("fin-pago-qtd", qtd(k.pagasMes.length, "conta paga", "contas pagas"));
-        const vSaldo = document.getElementById("fin-saldo-valor");
-        vSaldo.textContent = reais.format(saldo);
-        vSaldo.classList.toggle("fin__negativo", saldo < 0);
-        por("fin-saldo-sub", `Entrou ${reais.format(entrou)} · saiu ${reais.format(k.somaPagasMes)}`);
-        por("fin-apagar-valor", reais.format(k.somaAbertasPagar));
-        por("fin-apagar-qtd", qtd(k.abertasPagar.length, "conta", "contas") + (k.vencidas.length ? ` · ${conta(k.vencidas.length, "vencida", "vencidas")}` : ""));
-        const vencendo = [...k.vencidas, ...k.semana];
-        preencher(document.getElementById("fin-vencendo"), "vencendo", vencendo.map((c) => () => linhaConta(c)),
-          k.abertasPagar.length ? "Nenhuma conta vencida nem para os próximos 7 dias." : "Nenhuma conta a pagar em aberto.", MAX_RESUMO);
+        por("fin-pagar-total", reais.format(k.somaAbertasPagar));
+        por("fin-pagar-sub", k.abertasPagar.length ? conta(k.abertasPagar.length, "conta em aberto", "contas em aberto") : "Nada para pagar agora");
+        alerta.textContent = k.vencidas.length ? `${conta(k.vencidas.length, "conta atrasada", "contas atrasadas")}: ${reais.format(k.somaVencidas)}` : "";
+        alerta.hidden = !k.vencidas.length;
+        preencher(document.getElementById("fin-pagar-lista"), "pagar", k.abertasPagar.map((c) => () => linhaConta(c)),
+          "Nenhuma conta a pagar. Toque em \"Conta a pagar\" para lançar o aluguel, um fornecedor, a luz...");
       }
     }
-    preencher(document.getElementById("fin-falta"), "falta", n.aReceber.map((x) => () => linhaFalta(x)),
-      lendo ? "Lendo os recibos..." : "Nenhum pedido com saldo a receber.", MAX_RESUMO);
-  }
 
-  function desenharReceber(n, k, mes, adm, contasProntas) {
-    document.getElementById("fin-nova-receber").hidden = !adm;
-    document.getElementById("fin-nova-receber").disabled = !contasProntas;
-    por("fin-pedidos-titulo", `Pedidos com saldo${n.aReceber.length ? ` · ${reais.format(n.somaFalta)}` : ""}`);
-    preencher(document.getElementById("fin-falta-todos"), "falta-todos", n.aReceber.map((x) => () => linhaFalta(x)),
-      lendo ? "Lendo os recibos..." : "Nenhum pedido com saldo a receber.");
-    const cAvulsas = document.getElementById("fin-cartao-avulsas");
-    cAvulsas.hidden = !adm;
-    if (adm) {
-      por("fin-avulsas-titulo", `Outras contas a receber${k.abertasReceber.length ? ` · ${reais.format(k.somaAbertasReceber)}` : ""}`);
-      preencher(document.getElementById("fin-receber-abertas"), "receber-abertas", k.abertasReceber.map((c) => () => linhaConta(c)),
-        !contasProntas ? (D().estado.erro || "Carregando as contas...") : "Nenhuma outra conta a receber.");
-    }
-    // Recebidos no mês: recibos dos pedidos e as outras entradas, do mais novo ao mais antigo
-    const itens = [
-      ...n.doMes.map((x) => ({ data: x.r.data, f: () => linhaRecibo(x) })),
-      ...k.recebidasMes.map((c) => ({ data: c.pagoEm, f: () => linhaConta(c) })),
-    ].sort((a, b) => b.data.localeCompare(a.data));
-    const total = centavos(n.somaMes + k.somaRecebidasMes);
-    por("fin-recibos-titulo", `Recebidos em ${mesMinusculo(mes)}${itens.length ? ` · ${reais.format(total)}` : ""}`);
-    preencher(document.getElementById("fin-recibos"), "recibos", itens.map((x) => x.f),
-      lendo ? "Lendo os recibos..." : `Nada recebido em ${mesMinusculo(mes)}.`);
-  }
-
-  function desenharPagar(k, mes, contasProntas) {
-    document.getElementById("fin-nova-pagar").disabled = !contasProntas;
-    por("fin-pg-vencidas-quando", "Hoje");
-    por("fin-pg-semana-quando", `Até ${ddmm(somarDias(hoje(), 7))}`);
-    por("fin-pg-pagas-mes", rotuloMes(mes));
-    const carregando = !contasProntas ? (D().estado.erro || "Carregando as contas...") : "";
-    if (carregando) {
-      ["fin-pg-vencidas-valor", "fin-pg-semana-valor", "fin-pg-pagas-valor"].forEach((id) => por(id, "-"));
-      ["fin-pg-vencidas-qtd", "fin-pg-semana-qtd", "fin-pg-pagas-qtd"].forEach((id) => por(id, ""));
-      ["fin-pagar-vencidas", "fin-pagar-abertas", "fin-pagar-pagas"].forEach((id) => document.getElementById(id).replaceChildren(vazio(carregando)));
-      return;
-    }
-    por("fin-pg-vencidas-valor", reais.format(k.somaVencidas));
-    por("fin-pg-vencidas-qtd", qtd(k.vencidas.length, "conta", "contas"));
-    document.querySelector(".fin__kpi--vencidas").classList.toggle("fin__kpi--alerta", k.vencidas.length > 0);
-    por("fin-pg-semana-valor", reais.format(k.somaSemana));
-    por("fin-pg-semana-qtd", qtd(k.semana.length, "conta", "contas"));
-    por("fin-pg-pagas-valor", reais.format(k.somaPagasMes));
-    por("fin-pg-pagas-qtd", qtd(k.pagasMes.length, "conta paga", "contas pagas"));
-    document.getElementById("fin-cartao-vencidas").hidden = !k.vencidas.length;
-    por("fin-pagar-vencidas-titulo", `Vencidas · ${reais.format(k.somaVencidas)}`);
-    preencher(document.getElementById("fin-pagar-vencidas"), "pagar-vencidas", k.vencidas.map((c) => () => linhaConta(c)), "Nenhuma conta vencida.");
-    const aVencer = k.abertasPagar.filter((c) => c.venc >= hoje());
-    por("fin-pagar-abertas-titulo", `A vencer${aVencer.length ? ` · ${reais.format(soma(aVencer, (c) => c.valor))}` : ""}`);
-    preencher(document.getElementById("fin-pagar-abertas"), "pagar-abertas", aVencer.map((c) => () => linhaConta(c)),
-      "Nenhuma conta a vencer. Toque em \"Nova conta a pagar\" para lançar o aluguel, um fornecedor, a luz...");
-    por("fin-pagar-pagas-titulo", `Pagas em ${mesMinusculo(mes)}${k.pagasMes.length ? ` · ${reais.format(k.somaPagasMes)}` : ""}`);
-    preencher(document.getElementById("fin-pagar-pagas"), "pagar-pagas", k.pagasMes.map((c) => () => linhaConta(c)),
-      `Nenhuma conta paga em ${mesMinusculo(mes)}.`);
+    // Movimentos do mês (quem não é administrador só tem entradas: sem os botões de filtro)
+    if (!adm) filtroMov = "tudo";
+    const filtro = document.getElementById("fin-filtro");
+    filtro.hidden = !adm;
+    filtro.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === filtroMov)));
+    const movs = listaMovimentos(n, k).filter((m) => filtroMov === "tudo" || (filtroMov === "entradas") === m.entrada);
+    const nada = filtroMov === "saidas" ? `Nenhuma conta paga em ${mesMinusculo(mes)}.`
+      : filtroMov === "entradas" || !adm ? `Nada recebido em ${mesMinusculo(mes)}.` : `Nada entrou nem saiu em ${mesMinusculo(mes)}.`;
+    preencher(document.getElementById("fin-mov-lista"), "mov", movs.map((m) => () => linhaMov(m)), lendo ? "Lendo os recibos..." : nada, MAX_MOV);
   }
 
   // Tudo o que entrou e saiu no mês (para o relatório): recibos dos pedidos (sem a taxa do cartão), outras
@@ -669,20 +634,24 @@
     if (valor !== undefined && valor !== null && [...s.options].some((o) => o.value === String(valor))) s.value = String(valor);
     return s;
   }
-  function mostrarAviso(texto) {
+  function mostrarAviso(texto, desfazerConta) {
     const e = document.getElementById("fin-aviso");
     if (!e) return;
-    e.textContent = texto;
+    clearTimeout(tempoAviso);
+    e.replaceChildren(criar("span", "", texto));
+    if (texto && desfazerConta) e.appendChild(botao("Desfazer", "link-botao fin__desfazer", () => desfazer(desfazerConta)));
+    e.appendChild(botao("✕", "fin__aviso-fechar", () => mostrarAviso(""), "Fechar o recado"));
     e.hidden = !texto;
+    if (texto) tempoAviso = setTimeout(() => { e.hidden = true; }, desfazerConta ? 10000 : 6000);
   }
-  async function salvarEFechar(j, erroEl, mudancas, textoOk) {
+  async function salvarEFechar(j, erroEl, mudancas, textoOk, desfazerConta) {
     const botoes = j.querySelectorAll("button");
     botoes.forEach((b) => { b.disabled = true; });
     const r = await D().salvarContas(mudancas);
     botoes.forEach((b) => { b.disabled = false; });
     if (!r.ok) { erroEl.textContent = r.erro; erroEl.hidden = false; return false; }
     j.close();
-    mostrarAviso(textoOk);
+    mostrarAviso(textoOk, desfazerConta);
     redesenhar();
     return true;
   }
@@ -822,7 +791,7 @@
       if (!(v > 0)) { erro.textContent = "Escreva o valor."; erro.hidden = false; return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(data.value)) { erro.textContent = "Escolha a data."; erro.hidden = false; return; }
       await salvarEFechar(j, erro, { salvar: [{ ...c, valor: v, pago: true, pagoEm: data.value, forma: forma.value }] },
-        `${pagar ? "Pagamento" : "Recebimento"} de ${reais.format(v)} anotado: ${c.descricao}.`);
+        `${pagar ? "Pagamento" : "Recebimento"} de ${reais.format(v)} anotado: ${c.descricao}.`, c);
     });
     j.replaceChildren(f);
     if (!j.open) j.showModal();
@@ -831,7 +800,7 @@
   }
   async function desfazer(c) {
     const r = await D().salvarContas({ salvar: [{ ...c, pago: false, pagoEm: "", ofxId: "", banco: c.origem === "ofx" ? c.banco : "" }] });
-    mostrarAviso(r.ok ? `"${c.descricao}" voltou para ${c.tipo === "pagar" ? "as contas a pagar" : "as contas a receber"}.` : r.erro);
+    mostrarAviso(r.ok ? `"${c.descricao}" voltou para ${c.tipo === "pagar" ? "A pagar" : "A receber"}.` : r.erro);
     redesenhar();
   }
 
@@ -898,7 +867,7 @@
           n.baixas ? (n.baixas === 1 ? "1 conta fica paga." : `${n.baixas} contas ficam pagas.`) : ""].filter(Boolean).join(" ");
     const topo = criar("div", "fin-ofx__topo");
     topo.append(titulo, sub, resumo);
-    if (ex.linhas.length) topo.appendChild(criar("p", "dica", "Confira e desmarque o que não quiser. A categoria dá para trocar aqui ou depois, em Contas a pagar."));
+    if (ex.linhas.length) topo.appendChild(criar("p", "dica", "Confira e desmarque o que não quiser. A categoria dá para trocar aqui ou depois, tocando na conta no Financeiro."));
     const ferramentas = criar("div", "fin-ofx__ferramentas");
     if (ex.linhas.length > 1) {
       const marcarTodas = (v) => { ex.linhas.forEach((l) => extrato.mudancas.set(l.ofxId, { ...(extrato.mudancas.get(l.ofxId) || {}), marcado: v })); desenharOfx(); };
@@ -973,7 +942,7 @@
     const partes = [];
     if (n.novas) partes.push(`${n.novas === 1 ? "1 lançamento" : `${n.novas} lançamentos`} (${reais.format(n.saidas)} de saídas e ${reais.format(n.entradas)} de entradas)`);
     if (n.baixas) partes.push(n.baixas === 1 ? "1 conta ficou paga" : `${n.baixas} contas ficaram pagas`);
-    msgOfx(`Extrato importado: ${partes.join(" e ")}. Veja em Contas a pagar e no Relatório.`);
+    msgOfx(`Extrato importado: ${partes.join(" e ")}. Veja no Financeiro e no Relatório do mês.`);
     redesenhar();
   }
 
@@ -1111,5 +1080,5 @@
   }
 
   window.painelAbas = window.painelAbas || {};
-  window.painelAbas.financeiro = { titulo: "Financeiro", desenhar, resumo, parte, parteAtual: qualParte };
+  window.painelAbas.financeiro = { titulo: "Financeiro", desenhar, resumo, parte, parteAtual: () => "resumo" };
 })();
