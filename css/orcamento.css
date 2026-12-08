@@ -583,6 +583,26 @@ textarea { resize: vertical; }
   font: 700 .85rem var(--fonte-texto);
 }
 .item__titulo { flex: 1; min-width: 0; font-weight: 700; color: var(--azul); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Subir e descer o item na lista */
+.item__ordem { flex: none; display: flex; gap: 4px; }
+.item__ordem[hidden] { display: none; }
+.item__mover {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1.5px solid var(--borda);
+  border-radius: 10px;
+  background: var(--branco);
+  color: var(--azul);
+  cursor: pointer;
+}
+.item__mover svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.item__mover:hover:not(:disabled) { border-color: var(--azul); }
+.item__mover:disabled { opacity: .3; cursor: default; }
+.item--movido { animation: item-movido .9s ease-out; }
+@keyframes item-movido { from { box-shadow: 0 0 0 3px var(--azul); } to { box-shadow: 0 0 0 3px transparent; } }
 .item__valor {
   width: auto;
   flex: none;
@@ -750,7 +770,12 @@ textarea { resize: vertical; }
   .docs--mes li { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data tag valor" "cliente cliente abrir" "status status abrir"; column-gap: 10px; }
   .docs--mes .docs__data { grid-area: data; }
   .docs--mes .status-tag { grid-area: status; justify-self: start; }
-  .item__topo { padding: 10px 12px; }
+  .item__topo { padding: 10px 12px; flex-wrap: wrap; row-gap: 8px; }
+  /* Celular: número e título na primeira linha; setas e valor embaixo */
+  .item__topo .item__titulo { flex: 1 1 calc(100% - 40px); }
+  .item__ordem { order: 3; }
+  .item__topo .item__valor { order: 4; margin-left: auto; }
+  .item__mover { width: 40px; height: 36px; }
   .item__peca { padding: 12px 12px 0; grid-template-columns: 1fr 1fr .7fr; grid-template-areas: "amb amb amb" "mod mod mod" "larg alt qtd"; }
   .item--avulso .item__peca { grid-template-areas: "amb amb qtd" "mod mod mod"; }
   .item__peca:has(.c-alt[hidden]):has(.c-larg:not([hidden])) { grid-template-areas: "amb amb amb" "mod mod mod" "larg larg qtd"; }
