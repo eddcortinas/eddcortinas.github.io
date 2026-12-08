@@ -27,6 +27,30 @@ const BANDOS = [
 ];
 const GRUPOS_COM_BANDO = ["Cortinas", "Persianas"];
 
+/* Motor e controle da rolô com tubo R43 (motorizada): aparecem só quando o tubo é R43.
+   Valores = tabela de motorização Emteco ao consumidor final, motor de controle remoto (revenda 2024.1 x 1,80).
+   Motor: por peça (x qtd). Controle mono canal: um por peça (x qtd);
+   multicanal (6 ou 16 canais): um só para o item, comanda várias cortinas. */
+const MOTORES = [
+  { id: "6nm",  nome: "Motor 6Nm",  preco: 1412.96 },
+  { id: "10nm", nome: "Motor 10Nm", preco: 1535.29 },
+  { id: "20nm", nome: "Motor 20Nm", preco: 2069.10 },
+  { id: "50nm", nome: "Motor 50Nm", preco: 2415.51 },
+];
+// Trilho motorizado (cortina de tecido): trilho por metro linear da largura + motor 1,2Nm
+// (sempre, um por peça) + controle. Valores da mesma tabela Emteco ao consumidor final.
+const TRILHO_MOTORIZADO = {
+  nome: "Trilho motorizado",
+  aberturas: ["Lateral", "Central"],
+  precos: [460.80, 489.60],
+  motor: { id: "1nm2", nome: "Motor 1,2Nm", preco: 1898.10 },
+};
+const CONTROLES = [
+  { id: "mono",  nome: "Controle mono canal (1)", preco: 324.00, porPeca: true },
+  { id: "multi6",  nome: "Controle multicanais (6)", preco: 504.00 },
+  { id: "multi16", nome: "Controle multicanal (16)", preco: 630.00 },
+];
+
 const CONSIDERACOES_PADRAO = [
   "Por ser material confeccionado sob medida, não é possível cancelar ou modificar o pedido após a autorização, pois a fabricação é iniciada logo em seguida.",
   "Prazo de garantia de cortinas manuais referente a defeitos de fabricação e instalação: 12 meses.",
@@ -162,6 +186,18 @@ async function carregarModelos() {
       m.tabela = tabela;
     });
   }
+  // Trilho motorizado: só no gerador, logo depois da cortina motorizada
+  {
+    const ref = MODELOS.find((x) => x.nome === "Cortina motorizada") || MODELOS.filter((x) => x.grupo === "Cortinas").pop();
+    const t = TRILHO_MOTORIZADO;
+    const trilho = {
+      nome: t.nome, grupo: "Cortinas", preco: t.precos[0], calculo: "linear", trilhoMotor: true,
+      acessorios: 0, guia: 0, prazo: ref ? ref.prazo : 12,
+      precosVariante: t.precos,
+      tabela: { colecoes: [], variante: { rotulo: "Abertura", opcoes: t.aberturas } },
+    };
+    MODELOS.splice(ref ? MODELOS.indexOf(ref) + 1 : MODELOS.length, 0, trilho);
+  }
   MODELOS.push({ nome: "Kit instalação", grupo: "Outros (valor fixo)", preco: 0, fixo: true });
   MODELOS.push({ nome: "Serviço / outro item", grupo: "Outros (valor fixo)", preco: 0, fixo: true });
 }
@@ -183,6 +219,7 @@ function varianteUsada(m, dados) {
 }
 // Preço do m² na tabela de hoje: o da coleção (na opção usada) ou, sem coleção, o preço base do modelo
 function precoTabela(m, dados) {
+  if (m && m.precosVariante) return m.precosVariante[varianteUsada(m, dados)] || m.preco;
   const c = colecaoDe(m, dados.categoria);
   return c ? c.precos[varianteUsada(m, dados)] || c.precos[0] : m.preco;
 }
@@ -193,8 +230,18 @@ function adicionaisDe(m, dados) {
   return ((m && m.tabela && m.tabela.adicionais) || []).filter((a) => ids.includes(a.id));
 }
 // Bandô do item: só nos modelos de cortina e persiana; null se não tiver
-const temBando = (m) => !!(m && !m.fixo && GRUPOS_COM_BANDO.includes(m.grupo));
+const temBando = (m) => !!(m && !m.fixo && !m.trilhoMotor && GRUPOS_COM_BANDO.includes(m.grupo));
 const bandoDe = (m, dados) => (temBando(m) && BANDOS.find((b) => b.id === dados.bando)) || null;
+// Motor e controle: na rolô com tubo R43 (escolhido à mão; o automático nunca vai para R43)
+// e sempre no trilho motorizado (motor fixo 1,2Nm)
+const motoresDo = (m) => (m && m.trilhoMotor ? [TRILHO_MOTORIZADO.motor] : MOTORES);
+function temMotor(m, dados) {
+  if (m && m.trilhoMotor) return true;
+  const v = m && m.tabela && m.tabela.variante;
+  return !!(v && v.automatica === "rolo" && /^R43/.test(dados.variante || ""));
+}
+const motorDe = (m, dados) => (m && m.trilhoMotor ? TRILHO_MOTORIZADO.motor : (temMotor(m, dados) && MOTORES.find((x) => x.id === dados.motor)) || null);
+const controleDe = (m, dados) => (temMotor(m, dados) && CONTROLES.find((x) => x.id === dados.controle)) || null;
 // Franzimento da cortina de tecido: o escolhido no item (linhos: 2,00 a 4,00) ou o padrão da linha
 // (3,00 nos linhos, 2,50 no Acortinado BK). Guardado como texto "3,30".
 function franzimentoUsado(m, dados) {
@@ -214,10 +261,10 @@ function textoFranzimento(m, dados) {
 function textoTecido(m, dados) {
   const c = colecaoDe(m, dados.categoria);
   const v = m && m.tabela && m.tabela.variante;
-  const opcao = c && v ? v.opcoes[varianteUsada(m, dados)] : "";
+  const opcao = (c || (m && m.precosVariante)) && v ? v.opcoes[varianteUsada(m, dados)] : "";
   return [
     dados.categoria && (m && m.tabela && m.tabela.rotulo === "Tecido" ? dados.categoria : `Coleção ${dados.categoria}`),
-    opcao && (v.rotulo === "Tubo" ? `tubo ${opcao}` : opcao),
+    opcao && (v.rotulo === "Tubo" ? `tubo ${opcao}` : v.rotulo === "Abertura" ? `Abertura ${opcao.toLowerCase()}` : opcao),
     dados.cor && `cor ${/^\d/.test(dados.cor) ? dados.cor : dados.cor.toLowerCase()}`,
     m && m.tabela && m.tabela.corBlackout && dados.corBlackout && `blackout ${dados.corBlackout.toLowerCase()}`,
     m && m.tabela && m.tabela.franzimentos && (c || !m.tabela.colecoes.length) && textoFranzimento(m, dados),
@@ -252,6 +299,18 @@ function calcularItem(dados) {
 
   const largura = lerMedida(dados.largura);
   const altura = lerMedida(dados.altura);
+  if (m.calculo === "linear") {
+    // Trilho motorizado: metro linear da largura x preço da abertura, + motor e controle
+    if (!largura) return { total: 0, calc: "Informe a largura.", medida: "", preco, qtd };
+    const motor = motorDe(m, dados);
+    const controle = controleDe(m, dados);
+    const qtdControle = controle ? (controle.porPeca ? qtd : 1) : 0;
+    const total = largura * preco * qtd + motor.preco * qtd + (controle ? controle.preco * qtdControle : 0);
+    const partes = [`${numero.format(largura)} m x ${reais.format(preco)}`, `+ ${motor.nome} ${reais.format(motor.preco)}`];
+    if (qtd > 1) partes.push(`x ${qtd} peças`);
+    if (controle) partes.push(`+ ${controle.nome.toLowerCase()} ${reais.format(controle.preco)}${qtdControle > 1 ? ` x ${qtdControle}` : ""}`);
+    return { total, calc: partes.join(" "), medida: `${numero.format(largura)} m - ${numero.format(largura * qtd)} m linear`, preco, qtd };
+  }
   if (!largura || !altura) return { total: 0, calc: "Informe largura e altura.", medida: "", preco, qtd };
   if (!preco) return { total: 0, calc: m.tabela ? "Escolha a coleção." : "Informe o valor unitário.", medida: "", preco, qtd };
 
@@ -297,7 +356,13 @@ function calcularItem(dados) {
   // Bandô opcional (cortinas e persianas): largura x valor do metro do bandô, por peça
   const bando = bandoDe(m, dados);
   const valorBando = bando ? largura * bando.preco : 0;
-  const total = cobrada * preco * qtd + (m.acessorios || 0) * qtd + valorGuia * qtd + valorBando * qtd + fixosPeca * qtd;
+  // Motor (R43): por peça; controle mono canal por peça, multicanal um só por item
+  const motor = motorDe(m, dados);
+  const controle = controleDe(m, dados);
+  const valorMotor = motor ? motor.preco * qtd : 0;
+  const qtdControle = controle ? (controle.porPeca ? qtd : 1) : 0;
+  const valorControle = controle ? controle.preco * qtdControle : 0;
+  const total = cobrada * preco * qtd + (m.acessorios || 0) * qtd + valorGuia * qtd + valorBando * qtd + fixosPeca * qtd + valorMotor + valorControle;
 
   const partes = [`${numero.format(cobrada)} ${un} x ${reais.format(preco)}`];
   if (pct && !manual) partes.push(`(${reais.format(tabelado)} + ${adicionais.filter((a) => a.pct).map((a) => `${a.pct}% ${a.pdf.toLowerCase()}`).join(" + ")})`);
@@ -306,6 +371,9 @@ function calcularItem(dados) {
   if (valorGuia) partes.push(`+ guia ${reais.format(valorGuia)}`);
   if (valorBando) partes.push(`+ ${bando.texto} ${reais.format(valorBando)} (${numero.format(largura)} m x ${reais.format(bando.preco)})`);
   if (qtd > 1) partes.push(`x ${qtd} peças`);
+  if (motor) partes.push(`+ ${motor.nome} ${reais.format(motor.preco)}${qtd > 1 ? ` x ${qtd}` : ""}`);
+  if (controle) partes.push(`+ ${controle.nome.toLowerCase()} ${reais.format(controle.preco)}${qtdControle > 1 ? ` x ${qtdControle}` : ""}`);
+  if (temMotor(m, dados) && !motor) partes.push("· ATENÇÃO: tubo R43 é motorizado, escolha o motor");
   if (extra) partes.push(`(${extra})`);
   if (minimo) partes.push(`- área mínima (real ${numero.format(real)} ${un})`);
   if (avisoTecido && !colecao) partes.push(`· ATENÇÃO: ${avisoTecido}`);
@@ -425,6 +493,34 @@ function adicionarItem(dados = {}) {
   };
   marcarBando(campoBando.value);
   caixaBando.addEventListener("change", (e) => marcarBando(e.target.checked ? e.target.value : ""));
+  // Motor e controle: aparecem quando o tubo da rolô é R43 (motorizada)
+  const caixaMotor = el.querySelector(".item__motor");
+  const selMotor = el.querySelector('[data-campo="motor"]');
+  const selControle = el.querySelector('[data-campo="controle"]');
+  const guardadoMotor = selMotor.value, guardadoControle = selControle.value;
+  const preencherMotores = (manter) => {
+    const m = MODELOS[sel.value];
+    const lista = motoresDo(m);
+    selMotor.replaceChildren(...(m && m.trilhoMotor ? [] : [opcao("", "Escolha o motor")]), ...lista.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)}${m && m.trilhoMotor ? ", já incluso" : ""})`)));
+    selMotor.value = lista.some((x) => x.id === manter) ? manter : m && m.trilhoMotor ? lista[0].id : "";
+  };
+  preencherMotores(guardadoMotor);
+  selControle.replaceChildren(opcao("", "Sem controle"), ...CONTROLES.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)}${x.porPeca ? " por peça" : ""})`)));
+  selControle.value = guardadoControle;
+  const ajustarMotor = () => {
+    const m = MODELOS[sel.value];
+    const antes = selMotor.value;
+    preencherMotores(antes);
+    caixaMotor.hidden = !temMotor(m, { variante: selVar.value });
+    if (caixaMotor.hidden) { selMotor.value = ""; selControle.value = ""; }
+    ajustarPainelTecido();
+  };
+  // Escolheu o motor: já sugere o controle mono canal (dá para trocar ou tirar)
+  selMotor.addEventListener("change", () => {
+    if (selMotor.value && !selControle.value) selControle.value = "mono";
+  });
+  selVar.addEventListener("change", ajustarMotor);
+  sel.addEventListener("change", ajustarMotor);
   // Campos conforme o modelo: guia só na rolô; bandô nas cortinas e persianas;
   // item de valor fixo (avulso) não tem medidas
   const caixaGuia = el.querySelector(".item__guia");
@@ -437,7 +533,8 @@ function adicionarItem(dados = {}) {
     caixaBando.hidden = !temBando(m);
     if (caixaBando.hidden) marcarBando("");
     const avulso = !!(m && m.fixo);
-    medidas.forEach((l) => { l.hidden = avulso; });
+    // Trilho motorizado: só a largura entra na conta, sem altura
+    medidas.forEach((l) => { l.hidden = avulso || (l.classList.contains("c-alt") && !!(m && m.trilhoMotor)); });
     rotuloDesc.textContent = avulso ? "Nome / descrição do item (aparece no PDF)" : "Descrição (tecido, cor, comando, instalação...)";
     el.classList.toggle("item--avulso", avulso);
     ajustarPainelTecido();
@@ -445,12 +542,13 @@ function adicionarItem(dados = {}) {
   // Quadro "Tecido e acabamento": some quando o modelo não tem nada para escolher ali
   const painelTecido = el.querySelector(".item__tecido");
   const ajustarPainelTecido = () => {
-    painelTecido.hidden = [".item__categoria", ".item__variante", ".item__franzimento", ".item__cor", ".item__cor-blackout", ".item__adicionais", ".item__guia", ".item__bando"]
+    painelTecido.hidden = [".item__categoria", ".item__variante", ".item__franzimento", ".item__cor", ".item__cor-blackout", ".item__adicionais", ".item__guia", ".item__bando", ".item__motor"]
       .every((s) => el.querySelector(s).hidden);
   };
   selCat.addEventListener("change", ajustarPainelTecido);
   sel.addEventListener("change", ajustarCampos);
   ajustarCampos();
+  ajustarMotor();
   ["largura", "altura"].forEach((k) => {
     const c = el.querySelector(`[data-campo="${k}"]`);
     c.addEventListener("input", () => soNumerosDecimal(c));
@@ -907,7 +1005,8 @@ async function gerarPDF() {
     // Tecido logo abaixo do modelo ("Coleção Screen 3% - tubo R38 - cor 701") e os adicionais
     const adicionais = adicionaisDe(m, dados).map((a) => a.pdf).join(", ");
     const bando = bandoDe(m, dados);
-    const desc = [titulo, textoTecido(m, dados), adicionais, m.guia && dados.guia && "Com guia", bando && `Com ${bando.texto}`, dados.descricao, !ocultarMedidas && r.medida].filter(Boolean).join("\n");
+    const motor = motorDe(m, dados), controle = controleDe(m, dados);
+    const desc = [titulo, textoTecido(m, dados), adicionais, m.guia && dados.guia && "Com guia", bando && `Com ${bando.texto}`, motor && motor.nome, controle && controle.nome, dados.descricao, !ocultarMedidas && r.medida].filter(Boolean).join("\n");
     // Preço já com o ajuste interno embutido
     return [txt(dados.ambiente || "-"), txt(desc), String(r.qtd || 1), txt(reais.format(totalAjustado))];
   });

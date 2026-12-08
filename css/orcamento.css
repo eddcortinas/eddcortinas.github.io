@@ -593,6 +593,8 @@ textarea { resize: vertical; }
 .item__peca, .item__tecido-campos, .item__fim { display: grid; gap: 12px; }
 .item__peca { padding: 14px 14px 0; grid-template-columns: 1.3fr 2.4fr .8fr .8fr .6fr; grid-template-areas: "amb mod larg alt qtd"; }
 .item--avulso .item__peca { grid-template-areas: "amb mod mod mod qtd"; }
+/* Trilho motorizado: sem altura, a largura ocupa o lugar dela */
+.item__peca:has(.c-alt[hidden]):has(.c-larg:not([hidden])) { grid-template-areas: "amb mod mod larg qtd"; }
 .c-amb { grid-area: amb; } .c-mod { grid-area: mod; } .c-larg { grid-area: larg; } .c-alt { grid-area: alt; } .c-qtd { grid-area: qtd; }
 .c-col { grid-area: col; } .c-var { grid-area: var; } .c-cor { grid-area: cor; } .c-bk { grid-area: bk; }
 .c-desc { grid-area: desc; } .c-unit { grid-area: unit; }
@@ -629,6 +631,8 @@ textarea { resize: vertical; }
 .item__adicional input { width: 18px; height: 18px; padding: 0; accent-color: var(--azul); flex: none; }
 .item__adicional:has(input:checked) { border-color: var(--azul); background: var(--azul-claro); color: var(--azul); font-weight: 600; }
 /* Bandô: rótulo e um botão por tipo (marcar um desmarca os outros), 12px abaixo do que vem antes */
+.item__motor { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.item__motor[hidden] { display: none; }
 .item__bando { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .item__bando[hidden] { display: none; }
 /* Quadro só com o bandô (sem tecido, guia nem adicionais): fica logo abaixo do título */
@@ -748,8 +752,10 @@ textarea { resize: vertical; }
   .item__topo { padding: 10px 12px; }
   .item__peca { padding: 12px 12px 0; grid-template-columns: 1fr 1fr .7fr; grid-template-areas: "amb amb amb" "mod mod mod" "larg alt qtd"; }
   .item--avulso .item__peca { grid-template-areas: "amb amb qtd" "mod mod mod"; }
+  .item__peca:has(.c-alt[hidden]):has(.c-larg:not([hidden])) { grid-template-areas: "amb amb amb" "mod mod mod" "larg larg qtd"; }
   .item__tecido { margin: 12px 12px 0; }
   .item__tecido-campos { grid-template-columns: 1fr 1fr; grid-template-areas: "col col" "var cor"; }
+  .item__motor { grid-template-columns: 1fr; }
   .item__tecido-campos:not(:has(.c-var:not([hidden]))) { grid-template-areas: "col col" "cor cor"; }
   .item__tecido-campos:not(:has(.c-col:not([hidden]))) { grid-template-areas: "var var"; }
   .item__tecido-campos:has(.c-bk:not([hidden])) { grid-template-columns: 1fr 1fr; grid-template-areas: "col col" "var var" "cor bk"; }
