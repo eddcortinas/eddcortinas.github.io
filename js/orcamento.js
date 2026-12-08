@@ -29,7 +29,7 @@ const GRUPOS_COM_BANDO = ["Cortinas", "Persianas"];
 
 /* Motor e controle da rolô com tubo R43 (motorizada): aparecem só quando o tubo é R43.
    Valores = tabela de motorização Emteco ao consumidor final, motor de controle remoto (revenda 2024.1 x 1,80).
-   Motor: por peça (x qtd). Controle mono canal: um por peça (x qtd);
+   Motor: por peça (x qtd). Controle (opcional, nenhum vem marcado): mono canal um por peça (x qtd);
    multicanal (6 ou 16 canais): um só para o item, comanda várias cortinas. */
 const MOTORES = [
   { id: "6nm",  nome: "Motor 6Nm",  preco: 1412.96 },
@@ -505,7 +505,7 @@ function adicionarItem(dados = {}) {
     selMotor.value = lista.some((x) => x.id === manter) ? manter : m && m.trilhoMotor ? lista[0].id : "";
   };
   preencherMotores(guardadoMotor);
-  selControle.replaceChildren(opcao("", "Sem controle"), ...CONTROLES.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)}${x.porPeca ? " por peça" : ""})`)));
+  selControle.replaceChildren(opcao("", "Sem controle (opcional)"), ...CONTROLES.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)}${x.porPeca ? " por peça" : ""})`)));
   selControle.value = guardadoControle;
   const ajustarMotor = () => {
     const m = MODELOS[sel.value];
@@ -515,10 +515,6 @@ function adicionarItem(dados = {}) {
     if (caixaMotor.hidden) { selMotor.value = ""; selControle.value = ""; }
     ajustarPainelTecido();
   };
-  // Escolheu o motor: já sugere o controle mono canal (dá para trocar ou tirar)
-  selMotor.addEventListener("change", () => {
-    if (selMotor.value && !selControle.value) selControle.value = "mono";
-  });
   selVar.addEventListener("change", ajustarMotor);
   sel.addEventListener("change", ajustarMotor);
   // Campos conforme o modelo: guia só na rolô; bandô nas cortinas e persianas;
