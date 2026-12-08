@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=27">
+  <link rel="stylesheet" href="css/orcamento.css?v=28">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -310,7 +310,10 @@
               </label>
               <label>Ajuste interno (%)<input name="descontoPct" maxlength="6" autocomplete="off" inputmode="text" placeholder="-10 ou +10"></label>
             </div>
-            <p class="dica" id="dica-ajuste">O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.</p>
+            <!-- Ajuste interno já aplicado (fator, ex.: "1.1" = +10%). Fica guardado no orçamento e não é aplicado de novo -->
+            <input type="hidden" name="ajusteFator" value="">
+            <p class="dica" id="dica-ajuste"><span id="dica-ajuste-texto">O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.</span>
+              <button type="button" class="link-ajuste" id="tirar-ajuste" hidden>Tirar ajuste</button></p>
             <label>Forma de pagamento (aparece no PDF)<textarea name="pagamento" rows="2" placeholder="Ex.: 50% de entrada e 50% na instalação."></textarea></label>
             <!-- "1" = texto calculado sozinho pelo total; vira "" se você editar. Apagou tudo: volta ao automático -->
             <input type="hidden" name="pagamentoAuto" value="1">
@@ -524,7 +527,7 @@
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/painel.js?v=4" defer></script>
-  <script src="js/orcamento.js?v=47" defer></script>
+  <script src="js/orcamento.js?v=48" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <script src="js/fin-dados.js?v=1" defer></script>
   <script src="js/fin-relatorio.js?v=1" defer></script>

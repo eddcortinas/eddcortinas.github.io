@@ -540,6 +540,7 @@ textarea { resize: vertical; }
 .campo-unidade input { flex: 1; min-width: 0; }
 .campo-unidade select { width: auto; flex: 0 0 auto; padding-right: 6px; }
 #dica-ajuste { margin: 6px 0 12px; }
+.link-ajuste { background: none; border: 0; padding: 0; margin-left: 4px; font: inherit; color: var(--azul); text-decoration: underline; cursor: pointer; }
 #dica-prazo { margin: 8px 0 0; }
 #dica-prazo:empty { display: none; }
 .acoes { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
