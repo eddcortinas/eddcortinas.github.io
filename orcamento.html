@@ -310,7 +310,10 @@
               </label>
               <label>Ajuste interno (%)<input name="descontoPct" maxlength="6" autocomplete="off" inputmode="text" placeholder="-10 ou +10"></label>
             </div>
-            <p class="dica" id="dica-ajuste">O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.</p>
+            <!-- Ajuste interno já aplicado (fator, ex.: "1.1" = +10%). Fica guardado no orçamento e não é aplicado de novo -->
+            <input type="hidden" name="ajusteFator" value="">
+            <p class="dica" id="dica-ajuste"><span id="dica-ajuste-texto">O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.</span>
+              <button type="button" class="link-ajuste" id="tirar-ajuste" hidden>Tirar ajuste</button></p>
             <label>Forma de pagamento (aparece no PDF)<textarea name="pagamento" rows="2" placeholder="Ex.: 50% de entrada e 50% na instalação."></textarea></label>
             <!-- "1" = texto calculado sozinho pelo total; vira "" se você editar. Apagou tudo: volta ao automático -->
             <input type="hidden" name="pagamentoAuto" value="1">

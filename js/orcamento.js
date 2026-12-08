@@ -596,18 +596,44 @@ function lerItens() {
 // Totais do que está na tela
 function totais() {
   return calcularTotais({
-    descontoPct: form.descontoPct.value, frete: form.frete.value,
+    descontoPct: form.descontoPct.value, ajusteFator: form.ajusteFator.value, frete: form.frete.value,
     desconto: form.desconto.value, descontoTipo: form.descontoTipo.value,
   }, lerItens());
+}
+
+// "+10" -> 1,10; "-10" ou "10" -> 0,90; vazio -> 1
+function fatorDoAjuste(texto) {
+  const a = String(texto || "").trim();
+  const pct = lerNumero(a.replace(/^[+-]/, ""));
+  return 1 + (a.startsWith("+") ? 1 : -1) * pct / 100;
+}
+// Fator já aplicado e guardado no orçamento ("1.1"); vazio ou inválido -> 1 (sem ajuste)
+function fatorGuardado(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+// Aplica de vez o que está no campo: junta com o ajuste já guardado e limpa o campo.
+// Assim, salvar, reabrir e gerar o PDF de novo nunca aplica o mesmo ajuste duas vezes.
+function aplicarAjuste({ recalcular = true } = {}) {
+  if (!form.descontoPct.value.trim()) return;
+  const fator = fatorGuardado(form.ajusteFator.value) * fatorDoAjuste(form.descontoPct.value);
+  if (fator <= 0) return; // -100% ou mais zeraria tudo: fica no campo para corrigir
+  form.ajusteFator.value = Math.abs(fator - 1) < 1e-9 ? "" : String(Math.round(fator * 1e6) / 1e6);
+  form.descontoPct.value = "";
+  if (recalcular) atualizar();
+}
+// 1,1 -> "+10%"; 0,85 -> "-15%"
+function textoAjuste(fator) {
+  const pct = Math.round((fator - 1) * 10000) / 100;
+  return `${pct > 0 ? "+" : "-"}${numero.format(Math.abs(pct)).replace(/,00$/, "").replace(/(,\d)0$/, "$1")}%`;
 }
 
 // Totais a partir dos campos e itens (da tela ou de um rascunho guardado)
 function calcularTotais(campos, listaDeItens) {
   // Ajuste interno: "+10" aumenta e "-10" (ou só "10") diminui o preço de cada item.
   // Não vira linha no PDF: o cliente só vê os itens e o subtotal já ajustados.
-  const ajuste = String(campos.descontoPct || "").trim();
-  const pctAjuste = lerNumero(ajuste.replace(/^[+-]/, ""));
-  const fator = 1 + (ajuste.startsWith("+") ? 1 : -1) * pctAjuste / 100;
+  // O que já foi aplicado fica guardado (ajusteFator); o campo só tem o que está sendo digitado agora.
+  const fator = fatorGuardado(campos.ajusteFator) * fatorDoAjuste(campos.descontoPct);
   const itens = listaDeItens.map((d) => {
     const r = calcularItem(d);
     return { dados: d, r, totalAjustado: Math.max(0, r.total * fator) };
@@ -682,9 +708,15 @@ function atualizar() {
   document.querySelector("#r-desconto-rotulo").textContent = t.descontoPct ? `Desconto (${numero.format(t.descontoPct).replace(",00", "")}%)` : "Desconto";
   document.querySelector("#r-desconto").textContent = reais.format(t.desconto);
   // Só para você: quanto o ajuste interno mexeu no valor (não vai para o PDF)
-  document.querySelector("#dica-ajuste").textContent = t.ajusteInterno
-    ? `Ajuste interno: ${t.ajusteInterno > 0 ? "+" : "-"} ${reais.format(Math.abs(t.ajusteInterno))} já embutido no preço dos itens e no subtotal. Não aparece no PDF.`
-    : "O ajuste interno entra no preço de cada item e não aparece no PDF.";
+  const fatorAplicado = fatorGuardado(form.ajusteFator.value);
+  const digitando = form.descontoPct.value.trim() && fatorDoAjuste(form.descontoPct.value) !== 1;
+  const valorAjuste = `${t.ajusteInterno > 0 ? "+" : "-"} ${reais.format(Math.abs(t.ajusteInterno))}`;
+  document.querySelector("#dica-ajuste-texto").textContent = digitando
+    ? `Ajuste interno: ${valorAjuste} no preço dos itens. Ao sair do campo ele fica aplicado e guardado no orçamento. Não aparece no PDF.`
+    : fatorAplicado !== 1
+      ? `Ajuste interno de ${textoAjuste(fatorAplicado)} já aplicado e guardado: ${valorAjuste} embutido no preço dos itens e no subtotal. Não aparece no PDF e não é aplicado de novo ao reabrir.`
+      : "O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.";
+  document.querySelector("#tirar-ajuste").hidden = fatorAplicado === 1 || !!digitando;
   document.querySelector("#r-total").textContent = reais.format(t.total);
   atualizarDatas(t);
   atualizarRecibo(t);
@@ -765,6 +797,8 @@ function aplicarDados(r) {
   if (!("descontoTipo" in (r.campos || {}))) form.descontoTipo.value = "R$";
   const itens = itensComModelo(r.itens);
   (itens.length ? itens : [{}]).forEach((d) => adicionarItem(d));
+  // Orçamento salvo com o ajuste ainda no campo (antes desta versão): passa a ficar guardado como aplicado
+  aplicarAjuste({ recalcular: false });
 }
 function carregarRascunho() {
   try { return JSON.parse(localStorage.getItem(chaveRascunho)); } catch (e) { return null; }
@@ -778,6 +812,7 @@ function limparFormulario() {
   form.previsaoAuto.value = "1";
   form.pagamentoAuto.value = "1";
   form.recibos.value = "";
+  form.ajusteFator.value = "";
 }
 function novoOrcamento() {
   voltarExtrato.hidden = true;
@@ -843,10 +878,16 @@ form.descontoPct.addEventListener("input", () => {
   const v = sinal + resto.value;
   if (v !== c.value) c.value = v;
 });
-// Sem sinal conta como desconto: ao sair do campo, mostra o "-" para não haver dúvida
-form.descontoPct.addEventListener("blur", () => {
-  const c = form.descontoPct;
-  if (/^\d/.test(c.value.trim()) && lerNumero(c.value)) { c.value = "-" + c.value.trim(); atualizar(); }
+// Ao sair do campo (ou com Enter) o ajuste fica aplicado e guardado, e o campo volta vazio.
+// Sem sinal conta como desconto ("10" = -10%)
+form.descontoPct.addEventListener("blur", () => aplicarAjuste());
+form.descontoPct.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); aplicarAjuste(); }
+});
+document.querySelector("#tirar-ajuste").addEventListener("click", () => {
+  if (!confirm("Tirar o ajuste interno? Os itens voltam ao preço sem ajuste.")) return;
+  form.ajusteFator.value = "";
+  atualizar();
 });
 
 form.addEventListener("input", atualizar);
@@ -867,6 +908,7 @@ document.querySelector("#add-avulso").addEventListener("click", () => {
 });
 // Guarda o que está na tela (se tiver algo). A tela é liberada na hora; o envio ao servidor segue por trás
 function fecharAtual() {
+  aplicarAjuste();
   const t = totais();
   const temAlgo = !!form.cliente.value.trim() || t.total > 0;
   let envio = Promise.resolve();
@@ -1799,6 +1841,7 @@ function marcarSalvo() {
 let ultimoSeparado = "";
 // Guarda no servidor o que está na tela. Devolve true se salvou
 async function salvarNoServidor({ silencioso = false } = {}) {
+  aplicarAjuste();
   const t = totais();
   if (!form.cliente.value.trim() && !t.total) {
     if (!silencioso) aviso("Preencha pelo menos o cliente ou um item antes de salvar.", "");
