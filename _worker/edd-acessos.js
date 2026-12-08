@@ -145,7 +145,7 @@ async function tratar(req, env) {
       const pag = await env.USUARIOS.list({ prefix: "o:", cursor });
       for (const k of pag.keys) {
         const m = k.metadata || {};
-        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", arquivado: !!m.x });
+        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", arquivado: !!m.x });
       }
       cursor = pag.list_complete ? null : pag.cursor;
     } while (cursor);
@@ -194,6 +194,7 @@ async function tratar(req, env) {
       v: Math.round((Number(r.total) || 0) * 100) / 100,
       s: meta ? meta.s : "Orçamento", d: meta ? meta.d : quem.u, a: new Date().toISOString(), x: meta ? meta.x : 0,
       dt: /^\d{4}-\d{2}-\d{2}$/.test(String(r.data || "")) ? r.data : (meta && meta.dt) || "",
+      pr: (meta && meta.pr) || "",
     };
     await env.USUARIOS.put(`o:${id}`, JSON.stringify(dados.dados), { metadata: novoMeta });
     return [200, { id, numero, status: novoMeta.s }];
@@ -211,6 +212,18 @@ async function tratar(req, env) {
       metadata.x = dados.arquivado ? 1 : 0;
     }
     metadata.a = new Date().toISOString();
+    await env.USUARIOS.put(`o:${id}`, value, { metadata });
+    return [200, { ok: true }];
+  }
+
+  // Data em que o pedido fica pronto (tela Produção). Não mexe em "atualizado".
+  if (rota === "POST /orcamentos/pronto") {
+    const id = String(dados.id || "");
+    const pronto = String(dados.pronto || "");
+    if (pronto && !/^\d{4}-\d{2}-\d{2}$/.test(pronto)) return [400, { erro: "Data inválida." }];
+    const { value, metadata } = await env.USUARIOS.getWithMetadata(`o:${id}`);
+    if (!value || !metadata || !podeVer(metadata)) return [404, { erro: "Orçamento não encontrado." }];
+    metadata.pr = pronto;
     await env.USUARIOS.put(`o:${id}`, value, { metadata });
     return [200, { ok: true }];
   }

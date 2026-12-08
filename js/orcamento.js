@@ -1905,6 +1905,40 @@ async function mudarStatus(o, status) {
   return res;
 }
 
+/* Data em que o pedido fica pronto (tela Produção do painel).
+   Vai para o servidor (POST /orcamentos/pronto, guardada junto do resumo). Enquanto o servidor no ar
+   ainda não tem essa parte, a data fica guardada neste aparelho e o aviso diz isso. */
+const CHAVE_PRONTO = "edd-orcamento-pronto";
+function lerProntosLocais() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_PRONTO)) || {}; } catch (e) { return {}; }
+}
+function guardarProntoLocal(id, data) {
+  const g = lerProntosLocais();
+  if (data) g[id] = data; else delete g[id];
+  try { localStorage.setItem(CHAVE_PRONTO, JSON.stringify(g)); } catch (e) { /* sem espaço: segue sem guardar */ }
+}
+function aplicarProntosLocais(lista) {
+  const g = lerProntosLocais();
+  lista.forEach((o) => { if (!o.pronto && g[o.id]) o.pronto = g[o.id]; });
+}
+async function mudarPronto(o, data) {
+  data = /^\d{4}-\d{2}-\d{2}$/.test(data || "") ? data : "";
+  const res = await api("POST", "/orcamentos/pronto", { id: o.id, pronto: data }).catch(() => ({ ok: false }));
+  if (res.ok) {
+    o.pronto = data;
+    guardarProntoLocal(o.id, "");
+    return { ok: true };
+  }
+  // Servidor antigo (não conhece a rota): guarda só neste aparelho
+  const antigo = (res.status === 404 && /rota/i.test(res.erro || "")) || (res.status === 403 && /administrador/i.test(res.erro || ""));
+  if (antigo) {
+    o.pronto = data;
+    guardarProntoLocal(o.id, data);
+    return { ok: true, local: true };
+  }
+  return { ok: false, erro: res.erro || "Não deu certo, confira a internet e tente de novo." };
+}
+
 /* Lista do servidor: serve para "Meus orçamentos", o cadastro de clientes e o painel (js/painel.js) */
 let salvosCarregados = false;
 async function buscarSalvos() {
@@ -1913,6 +1947,7 @@ async function buscarSalvos() {
   orcamentosSalvos = r.orcamentos;
   resumoPorId = new Map(orcamentosSalvos.map((o) => [o.id, o]));
   aplicarDatasGuardadas(orcamentosSalvos);
+  aplicarProntosLocais(orcamentosSalvos);
   montarClientes(orcamentosSalvos);
   salvosCarregados = true;
   return { ok: true };

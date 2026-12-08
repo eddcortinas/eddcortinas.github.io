@@ -14,6 +14,9 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
   na chave `fin:contas` do KV (`{ contas, versao }`). O `POST` recebe só o que mudou (`{ salvar: [conta...], apagar: [id...] }`)
   e cada conta passa por `contaValida` (os mesmos campos e limites de `limparConta` em `js/fin-dados.js`).
   Sem essas rotas, o gerador avisa e mostra só o Resumo e as Contas a receber (os recibos dos pedidos).
+- **Data de pronto na Produção (dez/2026):** `POST /orcamentos/pronto` (`{ id, pronto: "AAAA-MM-DD" | "" }`) guarda a data
+  no metadado `pr` (não mexe em `a`); `GET /orcamentos` devolve `pronto`; `POST /orcamentos` mantém o `pr`.
+  Sem essa rota, o gerador guarda a data só no aparelho (localStorage `edd-orcamento-pronto`) e avisa.
 
 ## Publicar só o Financeiro (quando o worker no ar ainda é o antigo)
 Não precisa publicar a numeração nova junto. No código que está no ar (`workers_get_worker_code`):

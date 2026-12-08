@@ -262,7 +262,7 @@ body.bloqueado .app { display: none; }
 .kpi--orcamentos .kpi__icone { background: var(--azul-claro); color: var(--azul); }
 .kpi__anel svg { display: block; width: 44px; height: 44px; }
 .kpi__nome { grid-area: nome; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: .98rem; color: var(--grafite); }
-.kpi__ver { grid-area: ver; display: inline-flex; align-items: center; gap: 2px; font-size: .78rem; font-weight: 700; color: var(--suave); }
+.kpi__ver { grid-area: ver; display: inline-flex; align-items: center; gap: 2px; font-size: .78rem; font-weight: 700; color: var(--suave); white-space: nowrap; }
 .kpi__ver .ico { width: 16px; height: 16px; transition: transform .15s; }
 .kpi--mes:hover .kpi__ver { color: var(--azul); }
 .kpi--mes[aria-expanded="true"] .kpi__ver .ico { transform: rotate(90deg); }
@@ -390,6 +390,16 @@ body.bloqueado .app { display: none; }
 .ficha__valor { font-weight: 800; font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ficha__cliente { font-weight: 700; color: var(--azul); overflow-wrap: anywhere; }
 .ficha__info { font-size: .78rem; color: var(--suave); }
+.ficha--atrasada { border-color: #e2b5ab; box-shadow: inset 4px 0 0 var(--vermelho); }
+.ficha__prazo { display: grid; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--borda); }
+.ficha .ficha__data { flex-direction: row; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .78rem; font-weight: 700; color: var(--suave); white-space: nowrap; }
+.ficha .ficha__data input { width: auto; flex: 0 1 150px; min-width: 0; padding: 5px 8px; font-size: .8rem; background-color: var(--branco); }
+.prazo { justify-self: start; width: fit-content; max-width: 100%; display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--areia-escura); color: var(--suave); font-size: .74rem; font-weight: 700; }
+.prazo--ok { background: var(--azul-claro); color: #1c3a8f; }
+.prazo--perto { background: var(--laranja-claro); color: var(--laranja-texto); }
+.prazo--hoje { background: var(--laranja); color: #3a1a02; }
+.prazo--atrasado { background: var(--vermelho-claro); color: var(--vermelho); }
+.kpi__atrasados { margin-top: 6px; }
 .ficha__acoes { display: flex; gap: 6px; margin-top: 6px; }
 .ficha__acoes select { flex: 1; min-width: 0; padding: 6px 8px; font-size: .8rem; background-color: var(--branco); }
 .ficha__acoes .btn { padding: 5px 12px; font-size: .8rem; }
