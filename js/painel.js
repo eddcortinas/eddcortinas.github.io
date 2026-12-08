@@ -4,7 +4,9 @@
    - Painel "Comercial": saudação, cartões do mês (clicar abre a lista daquele mês),
      gráfico do ano em colunas, últimos documentos e produção agora
    - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado), com a data
-     em que cada pedido fica pronto (A produzir e Em produção) e os atrasados em vermelho
+     em que cada pedido fica pronto (A produzir e Em produção) e os atrasados em vermelho. Separada por
+     mês (pela data do pedido), com "Todos os meses" (visão geral por mês) e o relatório em PDF e planilha
+     (js/prod-relatorio.js)
    - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
        parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
@@ -44,6 +46,8 @@
   let telaAtual = "";
   let aba = "comercial";
   let mesPainel = "";      // "2026-11" (o mês dos cartões e do destaque no gráfico)
+  let mesProducao = "";    // mês da aba Produção ("2026-11") ou TODOS_MESES; "" = o mês de hoje
+  const TODOS_MESES = "todos";
   let donoPainel = "";     // "" = todos
   let mesesPainel = [];    // meses que aparecem na escolha de mês
   let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
@@ -285,11 +289,17 @@
     for (let m = ultimo; m >= primeiro && mesesPainel.length < 120; m = somarMes(m, -1)) mesesPainel.push(m);
     if (!mesesPainel.includes(mesPainel)) mesPainel = atual;
     const chave = mesesPainel.join(",");
-    if (selMes.dataset.chave !== chave) {
-      selMes.replaceChildren(...mesesPainel.map((m) => new Option(nomeMes(m), m)));
-      selMes.dataset.chave = chave;
+    // Na Produção a escolha tem "Todos os meses" no topo e guarda o mês dela, separado do Comercial
+    const naProducao = aba === "producao";
+    if (!mesProducao || (mesProducao !== TODOS_MESES && !mesesPainel.includes(mesProducao))) mesProducao = atual;
+    const chaveSel = (naProducao ? "p:" : "c:") + chave;
+    if (selMes.dataset.chave !== chaveSel) {
+      const opcoes = mesesPainel.map((m) => new Option(nomeMes(m), m));
+      if (naProducao) opcoes.unshift(new Option("Todos os meses", TODOS_MESES));
+      selMes.replaceChildren(...opcoes);
+      selMes.dataset.chave = chaveSel;
     }
-    selMes.value = mesPainel;
+    selMes.value = naProducao ? mesProducao : mesPainel;
     const donos = [...new Set(todos.map((o) => o.dono).filter(Boolean))].sort();
     document.querySelector("#campo-painel-dono").hidden = donos.length < 2;
     if (!donos.includes(donoPainel)) donoPainel = "";
@@ -299,9 +309,11 @@
       selDono.dataset.chave = chaveDonos;
     }
     selDono.value = donoPainel;
-    document.querySelector("#campo-painel-mes").hidden = aba === "producao";
   }
-  selMes.addEventListener("change", () => { mesPainel = selMes.value; desenharPainel(); });
+  selMes.addEventListener("change", () => {
+    if (aba === "producao") mesProducao = selMes.value; else mesPainel = selMes.value;
+    desenharPainel();
+  });
   selDono.addEventListener("change", () => { donoPainel = selDono.value; desenharPainel(); });
 
   /* ---------- Abas (Comercial, Produção e as registradas) ---------- */
@@ -349,7 +361,6 @@
       b.tabIndex = sim ? 0 : -1;
     });
     telaPainel.querySelectorAll("[data-painel-aba]").forEach((s) => { s.hidden = s.dataset.painelAba !== aba; });
-    document.querySelector("#campo-painel-mes").hidden = aba === "producao";
     marcarMenu();
   }
   caixaAbas.addEventListener("click", (e) => {
@@ -394,8 +405,9 @@
         forte(plural(n.orc.qtd, "orçamento", "orçamentos")), ", ", forte(plural(n.ped.qtd, "pedido", "pedidos")),
         " e ", forte(plural(n.conv.qtd, "orçamento convertido", "orçamentos convertidos")), ".");
     } else if (aba === "producao") {
-      const [aProduzir, emProducao, prontos] = contarEtapas(docs);
-      resumo.replaceChildren("Agora: ", forte(`${aProduzir.contados.length} a produzir`), ", ",
+      const mes = mesProducao === TODOS_MESES ? "" : mesProducao;
+      const [aProduzir, emProducao, prontos] = contarEtapas(mes ? docs.filter((o) => mesDe(o) === mes) : docs, mes);
+      resumo.replaceChildren(mes ? `Pedidos de ${minuscula(rotuloMes(mes))}: ` : "Agora, todos os meses: ", forte(`${aProduzir.contados.length} a produzir`), ", ",
         forte(`${emProducao.contados.length} em produção`), " e ",
         forte(plural(prontos.contados.length, "pronto", "prontos")), " para instalar.");
       const atrasados = aProduzir.atrasados + emProducao.atrasados;
@@ -898,8 +910,9 @@
     if (n === 1) return { texto: `Fica pronto amanhã`, classe: "prazo--perto" };
     return { texto: `Faltam ${n} dias (${dia})`, classe: n <= 3 ? "prazo--perto" : "prazo--ok" };
   }
-  // Pedidos de cada etapa. "contados" é o que entra nos números (Instalados: só os dos últimos 30 dias)
-  function contarEtapas(docs) {
+  // Pedidos de cada etapa. "contados" é o que entra nos números (Instalados: só os dos últimos 30 dias;
+  // com um mês escolhido na Produção, docs já vem só com os pedidos do mês e entram todos os instalados dele)
+  function contarEtapas(docs, mes = "") {
     const desde30 = Date.now() - 30 * 864e5;
     return ETAPAS.map((e) => {
       const lista = docs.filter(e.tem);
@@ -908,7 +921,7 @@
       if (e.recentes) lista.sort((a, b) => String(b.atualizado).localeCompare(String(a.atualizado)));
       else if (e.prazo) lista.sort((a, b) => (a.pronto || "9999").localeCompare(b.pronto || "9999") || dataDoc(a).localeCompare(dataDoc(b)));
       else lista.sort((a, b) => dataDoc(a).localeCompare(dataDoc(b)));
-      const contados = e.recentes ? lista.filter((o) => Date.parse(o.atualizado) >= desde30) : lista;
+      const contados = e.recentes && !mes ? lista.filter((o) => Date.parse(o.atualizado) >= desde30) : lista;
       const atrasados = e.prazo ? contados.filter((o) => diasParaPronto(o) < 0).length : 0;
       return { ...e, lista, contados, soma: somaTotais(contados), atrasados };
     });
@@ -1033,14 +1046,22 @@
   function desenharProducao(docs) {
     const caixaKpis = document.querySelector("#kpis-producao");
     const quadro = document.querySelector("#quadro-producao");
+    const barra = document.querySelector("#producao-barra");
+    const geral = document.querySelector("#producao-geral");
     if (!salvosCarregados) {
       caixaKpis.replaceChildren();
+      barra.replaceChildren();
+      geral.hidden = true;
       quadro.replaceChildren(paragrafo("grafico__vazio", "Carregando..."));
       return;
     }
+    const mes = mesProducao === TODOS_MESES ? "" : mesProducao;
+    const docsMes = mes ? docs.filter((o) => mesDe(o) === mes) : docs;
+    desenharBarraProducao(barra, docs, mes);
+    desenharGeralProducao(geral, docs, mes);
     const maxFichas = telaEstreita.matches ? 4 : 8;
     const cartoes = [], colunas = [];
-    contarEtapas(docs).forEach((e) => {
+    contarEtapas(docsMes, mes).forEach((e) => {
       const { lista, contados, soma } = e;
       const cartao = document.createElement("article");
       cartao.className = `kpi kpi--etapa ${e.classe}`;
@@ -1049,7 +1070,7 @@
       const h2 = document.createElement("h2");
       h2.textContent = e.nome;
       topo.appendChild(h2);
-      if (e.recentes) {
+      if (e.recentes && !mes) {
         const p = document.createElement("span");
         p.className = "kpi__mes";
         p.textContent = "30 dias";
@@ -1082,8 +1103,8 @@
       qtd.textContent = String(contados.length);
       cab.append(h3, qtd);
       const somaTxt = paragrafo("coluna__soma", contados.length
-        ? reais.format(soma) + (e.recentes ? " · últimos 30 dias" : "")
-        : e.recentes ? "Nada instalado nos últimos 30 dias" : "Nada nesta etapa");
+        ? reais.format(soma) + (e.recentes && !mes ? " · últimos 30 dias" : "")
+        : e.recentes ? (mes ? "Nada instalado deste mês" : "Nada instalado nos últimos 30 dias") : "Nada nesta etapa");
       if (e.atrasados) {
         const at = document.createElement("span");
         at.className = "prazo prazo--atrasado coluna__atrasados";
@@ -1094,7 +1115,7 @@
       ul.className = "coluna__lista";
       const aberta = etapasAbertas.has(e.nome);
       (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o, e.prazo)));
-      if (!contados.length) ul.appendChild(itemVazio("Nenhum pedido aqui agora."));
+      if (!contados.length) ul.appendChild(itemVazio(mes ? "Nenhum pedido deste mês aqui." : "Nenhum pedido aqui agora."));
       coluna.append(cab, somaTxt, ul);
       if (contados.length > maxFichas) {
         coluna.appendChild(botao(aberta ? "Mostrar menos" : `Mostrar mais ${contados.length - maxFichas}`, "link-botao", () => {
@@ -1102,13 +1123,162 @@
           desenharPainel();
         }));
       }
-      if (e.recentes && lista.length > contados.length) {
+      if (e.recentes && !mes && lista.length > contados.length) {
         coluna.appendChild(botao(`Ver todos os instalados (${lista.length})`, "link-botao", () => abrirListaCom({ status: e.status })));
       }
       colunas.push(coluna);
     });
     caixaKpis.replaceChildren(...cartoes);
     quadro.replaceChildren(...colunas);
+  }
+
+  // Topo da Produção: o que é o mês escolhido, aviso dos pedidos de outros meses ainda abertos e o relatório
+  const ETAPAS_ABERTAS = 3; // A produzir, Em produção e Pronto (Instalado já terminou)
+  function desenharBarraProducao(barra, docs, mes) {
+    const texto = document.createElement("p");
+    texto.className = "producao__texto";
+    if (mes) {
+      texto.textContent = `Pedidos com data em ${minuscula(rotuloMes(mes))}.`;
+      const fora = contarEtapas(docs.filter((o) => mesDe(o) !== mes)).slice(0, ETAPAS_ABERTAS);
+      const abertos = fora.reduce((t, e) => t + e.lista.length, 0);
+      const atrasados = fora.reduce((t, e) => t + e.atrasados, 0);
+      if (abertos) {
+        const aviso = document.createElement("span");
+        aviso.className = `producao__fora${atrasados ? " producao__fora--atrasado" : ""}`;
+        aviso.textContent = `${plural(abertos, "pedido de outro mês ainda não instalado", "pedidos de outros meses ainda não instalados")}${atrasados ? ` (${plural(atrasados, "atrasado", "atrasados")})` : ""}.`;
+        const ver = botao("Ver todos os meses", "link-botao", () => { mesProducao = TODOS_MESES; desenharPainel(); });
+        texto.append(" ", aviso, " ", ver);
+      }
+    } else {
+      texto.textContent = "Todos os meses juntos. Instalados: só os dos últimos 30 dias no quadro; a visão geral e o relatório têm todos.";
+    }
+    const acoes = document.createElement("div");
+    acoes.className = "producao__acoes";
+    const pdf = botao(mes ? "Relatório do mês (PDF)" : "Relatório geral (PDF)", "btn btn--primario", async () => {
+      if (!window.prodRelatorio) return avisoTela("Não foi possível abrir o relatório agora. Recarregue a página.", false);
+      pdf.disabled = true;
+      try {
+        await window.prodRelatorio.baixarPDF(dadosRelatorio(docs, mes));
+        avisoTela("Relatório baixado.", true);
+      } catch (e) {
+        console.error(e);
+        avisoTela(e && e.message === "sem-pdf" ? "Não foi possível carregar o gerador de PDF. Confira a internet e tente de novo." : "Não foi possível montar o PDF. Tente de novo.", false);
+      } finally { pdf.disabled = false; }
+    });
+    pdf.id = "producao-pdf";
+    const csv = botao("Planilha", "btn btn--linha", () => {
+      if (!window.prodRelatorio) return;
+      window.prodRelatorio.baixarPlanilha(dadosRelatorio(docs, mes));
+      avisoTela("Planilha baixada. Ela abre no Excel e no Google Planilhas.", true);
+    });
+    acoes.append(pdf, csv);
+    barra.replaceChildren(texto, acoes);
+  }
+  // Números de cada mês: quantos pedidos (e quanto) em cada etapa
+  function producaoPorMes(docs) {
+    const mapa = new Map();
+    docs.forEach((o) => {
+      const i = ETAPAS.findIndex((e) => e.tem(o));
+      if (i < 0) return;
+      const m = mesDe(o);
+      const linha = mapa.get(m) || { mes: m, etapas: ETAPAS.map(() => ({ qtd: 0, valor: 0 })), qtd: 0, valor: 0, atrasados: 0 };
+      linha.etapas[i].qtd++;
+      linha.etapas[i].valor += Number(o.total) || 0;
+      linha.qtd++;
+      linha.valor += Number(o.total) || 0;
+      if (ETAPAS[i].prazo && diasParaPronto(o) < 0) linha.atrasados++;
+      mapa.set(m, linha);
+    });
+    return [...mapa.values()].sort((a, b) => b.mes.localeCompare(a.mes));
+  }
+  // Visão geral (com "Todos os meses"): uma linha por mês; clicar no mês abre a Produção dele
+  function desenharGeralProducao(caixa, docs, mes) {
+    caixa.hidden = !!mes;
+    if (mes) return;
+    const meses = producaoPorMes(docs);
+    const topo = document.createElement("div");
+    topo.className = "cartao__topo";
+    const h2 = document.createElement("h2");
+    h2.textContent = "Visão geral por mês";
+    topo.appendChild(h2);
+    const dica = paragrafo("dica", "Todos os pedidos de cada mês, pela data do pedido. Clique no mês para ver só a produção dele.");
+    if (!meses.length) return caixa.replaceChildren(topo, paragrafo("grafico__vazio", "Nenhum pedido ainda."));
+    const tabela = document.createElement("table");
+    const cab = tabela.createTHead().insertRow();
+    ["Mês", ...ETAPAS.map((e) => e.nome), "Total"].forEach((t) => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = t;
+      cab.appendChild(th);
+    });
+    const celula = (linha, n, extra) => {
+      const td = linha.insertCell();
+      td.append(String(n.qtd));
+      const valor = document.createElement("small");
+      valor.textContent = n.qtd ? reais.format(n.valor) : "-";
+      td.appendChild(valor);
+      if (extra) td.appendChild(extra);
+    };
+    const corpo = tabela.createTBody();
+    const soma = { etapas: ETAPAS.map(() => ({ qtd: 0, valor: 0 })), qtd: 0, valor: 0 };
+    meses.forEach((l) => {
+      const linha = corpo.insertRow();
+      const th = document.createElement("th");
+      th.scope = "row";
+      const ir = botao(nomeMes(l.mes), "link-botao", () => { mesProducao = l.mes; desenharPainel(); window.scrollTo({ top: 0 }); });
+      ir.title = `Ver a produção de ${nomeMes(l.mes)}`;
+      th.appendChild(ir);
+      linha.appendChild(th);
+      l.etapas.forEach((n, i) => {
+        let extra = null;
+        if (i < 2) {
+          const at = contarAtrasados(docs, l.mes, i);
+          if (at) { extra = document.createElement("span"); extra.className = "prazo prazo--atrasado"; extra.textContent = plural(at, "atrasado", "atrasados"); }
+        }
+        celula(linha, n, extra);
+        soma.etapas[i].qtd += n.qtd; soma.etapas[i].valor += n.valor;
+      });
+      celula(linha, l);
+      soma.qtd += l.qtd; soma.valor += l.valor;
+    });
+    const rodape = tabela.createTFoot().insertRow();
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = "Todos os meses";
+    rodape.appendChild(th);
+    soma.etapas.forEach((n) => celula(rodape, n));
+    celula(rodape, soma);
+    const rolagem = document.createElement("div");
+    rolagem.className = "grafico__tabela";
+    rolagem.appendChild(tabela);
+    caixa.replaceChildren(topo, dica, rolagem);
+  }
+  function contarAtrasados(docs, mes, i) {
+    return docs.filter((o) => mesDe(o) === mes && ETAPAS[i].tem(o) && diasParaPronto(o) < 0).length;
+  }
+  // O que vai para o relatório (PDF e planilha): o mês escolhido ou todos, com todos os instalados
+  function dadosRelatorio(docs, mes) {
+    const escopo = mes ? docs.filter((o) => mesDe(o) === mes) : docs;
+    const pedidos = [];
+    escopo.forEach((o) => {
+      const i = ETAPAS.findIndex((e) => e.tem(o));
+      if (i < 0) return;
+      const dias = ETAPAS[i].prazo ? diasParaPronto(o) : null;
+      pedidos.push({
+        mes: mesDe(o), numero: o.numero || "", tipo: o.tipo || "", cliente: o.cliente || "sem nome", bairro: o.bairro || "",
+        data: dataDoc(o), etapa: ETAPAS[i].nome, etapaIndice: i, pronto: ETAPAS[i].prazo ? o.pronto || "" : "",
+        atrasado: dias !== null && dias < 0, valor: Number(o.total) || 0, dono: o.dono || "",
+      });
+    });
+    pedidos.sort((a, b) => b.mes.localeCompare(a.mes) || a.etapaIndice - b.etapaIndice || String(a.data).localeCompare(String(b.data)));
+    return {
+      mes: mes || "todos",
+      rotulo: mes ? nomeMes(mes) : "Todos os meses",
+      dono: donoPainel,
+      etapas: ETAPAS.map((e) => e.nome),
+      meses: producaoPorMes(escopo).map((l) => ({ ...l, rotulo: nomeMes(l.mes) })),
+      pedidos,
+    };
   }
 
   /* ---------- Clientes ---------- */
