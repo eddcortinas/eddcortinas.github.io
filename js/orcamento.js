@@ -37,13 +37,17 @@ const MOTORES = [
   { id: "20nm", nome: "Motor 20Nm", preco: 2069.10 },
   { id: "50nm", nome: "Motor 50Nm", preco: 2415.51 },
 ];
-// Trilho motorizado (cortina de tecido): trilho por metro linear da largura + motor 1,2Nm
-// (sempre, um por peça) + controle. Valores da mesma tabela Emteco ao consumidor final.
+// Trilho motorizado (cortina de tecido): trilho por metro linear da largura + motor
+// (escolhido como no R43, um por peça) + controle opcional. Valores da mesma tabela Emteco.
+// O 1,2Nm Wi-Fi usa o único preço do 1,2Nm que a tabela traz.
 const TRILHO_MOTORIZADO = {
   nome: "Trilho motorizado",
   aberturas: ["Lateral", "Central"],
   precos: [460.80, 489.60],
-  motor: { id: "1nm2", nome: "Motor 1,2Nm", preco: 1898.10 },
+  motores: [
+    { id: "1nm2-wifi", nome: "Motor 1,2Nm Wi-Fi",  preco: 1898.10 },
+    { id: "2nm-ctrl",  nome: "Motor 2Nm controle", preco: 1794.60 },
+  ],
 };
 const CONTROLES = [
   { id: "mono",  nome: "Controle mono canal (1)", preco: 324.00, porPeca: true },
@@ -234,13 +238,13 @@ const temBando = (m) => !!(m && !m.fixo && !m.trilhoMotor && GRUPOS_COM_BANDO.in
 const bandoDe = (m, dados) => (temBando(m) && BANDOS.find((b) => b.id === dados.bando)) || null;
 // Motor e controle: na rolô com tubo R43 (escolhido à mão; o automático nunca vai para R43)
 // e sempre no trilho motorizado (motor fixo 1,2Nm)
-const motoresDo = (m) => (m && m.trilhoMotor ? [TRILHO_MOTORIZADO.motor] : MOTORES);
+const motoresDo = (m) => (m && m.trilhoMotor ? TRILHO_MOTORIZADO.motores : MOTORES);
 function temMotor(m, dados) {
   if (m && m.trilhoMotor) return true;
   const v = m && m.tabela && m.tabela.variante;
   return !!(v && v.automatica === "rolo" && /^R43/.test(dados.variante || ""));
 }
-const motorDe = (m, dados) => (m && m.trilhoMotor ? TRILHO_MOTORIZADO.motor : (temMotor(m, dados) && MOTORES.find((x) => x.id === dados.motor)) || null);
+const motorDe = (m, dados) => (temMotor(m, dados) && motoresDo(m).find((x) => x.id === dados.motor)) || null;
 const controleDe = (m, dados) => (temMotor(m, dados) && CONTROLES.find((x) => x.id === dados.controle)) || null;
 // Franzimento da cortina de tecido: o escolhido no item (linhos: 2,00 a 4,00) ou o padrão da linha
 // (3,00 nos linhos, 2,50 no Acortinado BK). Guardado como texto "3,30".
@@ -305,10 +309,12 @@ function calcularItem(dados) {
     const motor = motorDe(m, dados);
     const controle = controleDe(m, dados);
     const qtdControle = controle ? (controle.porPeca ? qtd : 1) : 0;
-    const total = largura * preco * qtd + motor.preco * qtd + (controle ? controle.preco * qtdControle : 0);
-    const partes = [`${numero.format(largura)} m x ${reais.format(preco)}`, `+ ${motor.nome} ${reais.format(motor.preco)}`];
+    const total = largura * preco * qtd + (motor ? motor.preco * qtd : 0) + (controle ? controle.preco * qtdControle : 0);
+    const partes = [`${numero.format(largura)} m x ${reais.format(preco)}`];
+    if (motor) partes.push(`+ ${motor.nome} ${reais.format(motor.preco)}`);
     if (qtd > 1) partes.push(`x ${qtd} peças`);
     if (controle) partes.push(`+ ${controle.nome.toLowerCase()} ${reais.format(controle.preco)}${qtdControle > 1 ? ` x ${qtdControle}` : ""}`);
+    if (!motor) partes.push("· ATENÇÃO: escolha o motor do trilho");
     return { total, calc: partes.join(" "), medida: `${numero.format(largura)} m - ${numero.format(largura * qtd)} m linear`, preco, qtd };
   }
   if (!largura || !altura) return { total: 0, calc: "Informe largura e altura.", medida: "", preco, qtd };
@@ -501,8 +507,8 @@ function adicionarItem(dados = {}) {
   const preencherMotores = (manter) => {
     const m = MODELOS[sel.value];
     const lista = motoresDo(m);
-    selMotor.replaceChildren(...(m && m.trilhoMotor ? [] : [opcao("", "Escolha o motor")]), ...lista.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)}${m && m.trilhoMotor ? ", já incluso" : ""})`)));
-    selMotor.value = lista.some((x) => x.id === manter) ? manter : m && m.trilhoMotor ? lista[0].id : "";
+    selMotor.replaceChildren(opcao("", "Escolha o motor"), ...lista.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)})`)));
+    selMotor.value = lista.some((x) => x.id === manter) ? manter : "";
   };
   preencherMotores(guardadoMotor);
   selControle.replaceChildren(opcao("", "Sem controle (opcional)"), ...CONTROLES.map((x) => opcao(x.id, `${x.nome} (+ ${reais.format(x.preco)}${x.porPeca ? " por peça" : ""})`)));
