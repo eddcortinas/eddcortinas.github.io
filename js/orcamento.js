@@ -560,8 +560,25 @@ function adicionarItem(dados = {}) {
   const q = el.querySelector('[data-campo="qtd"]');
   q.addEventListener("input", () => soInteiros(q));
   el.querySelector(".item__remover").addEventListener("click", () => { el.remove(); atualizar(); });
+  // Subir / descer: troca o item de lugar com o vizinho. A ordem da tela é a que fica salva e vai para o PDF
+  el.querySelectorAll(".item__mover").forEach((b) => b.addEventListener("click", () => moverItem(el, Number(b.dataset.mover), b)));
   listaItens.appendChild(el);
   atualizar();
+}
+
+function moverItem(el, direcao, botao) {
+  const vizinho = direcao < 0 ? el.previousElementSibling : el.nextElementSibling;
+  if (!vizinho || !vizinho.classList.contains("item")) return;
+  const topoAntes = el.getBoundingClientRect().top;
+  if (direcao < 0) listaItens.insertBefore(el, vizinho);
+  else listaItens.insertBefore(vizinho, el);
+  atualizar();
+  // Mantém o item que andou no mesmo lugar da tela, para dar vários toques seguidos no mesmo botão
+  window.scrollBy(0, el.getBoundingClientRect().top - topoAntes);
+  el.classList.remove("item--movido");
+  void el.offsetWidth;
+  el.classList.add("item--movido");
+  if (!botao.disabled) botao.focus({ preventScroll: true });
 }
 
 function lerItem(el) {
@@ -633,6 +650,11 @@ function atualizar() {
     el.querySelector('[data-campo="total"]').textContent = reais.format(totalAjustado);
     // Topo do item: número e "Ambiente · Modelo" para achar o item fácil na lista
     el.querySelector(".item__num").textContent = i + 1;
+    // Primeiro não sobe, último não desce; com um item só, as setas somem
+    const [subir, descer] = el.querySelectorAll(".item__mover");
+    subir.disabled = i === 0;
+    descer.disabled = i === t.itens.length - 1;
+    el.querySelector(".item__ordem").hidden = t.itens.length < 2;
     const mod = MODELOS[t.itens[i].dados.modelo];
     el.querySelector(".item__titulo").textContent =
       [String(t.itens[i].dados.ambiente || "").trim(), mod && mod.nome].filter(Boolean).join(" · ") || "Novo item";
