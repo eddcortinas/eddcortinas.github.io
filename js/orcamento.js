@@ -255,14 +255,17 @@ function franzimentoUsado(m, dados) {
   const n = parseFloat(String(dados.franzimento || "").replace(",", "."));
   return opcoes.some((o) => Math.abs(o - n) < 1e-9) ? n : padrao;
 }
-// "franzimento 3,30 (2,00 x 3,30 = 6,60 m)": vai no PDF junto do tecido
-function textoFranzimento(m, dados) {
+// "franzimento 3,30 (2,00 x 3,30 = 6,60 m)": vai no PDF junto do tecido.
+// Com "Ocultar medidas" fica só o multiplicador: "Franzimento 3x" (sem largura nem metragem)
+const numeroCurto = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+function textoFranzimento(m, dados, ocultarMedidas) {
   const f = franzimentoUsado(m, dados);
+  if (ocultarMedidas) return `Franzimento ${numeroCurto.format(f)}x`;
   const l = lerMedida(dados.largura);
   return `franzimento ${numero.format(f)}` + (l ? ` (${numero.format(l)} x ${numero.format(f)} = ${numero.format(l * f)} m)` : "");
 }
 // "Coleção Screen 3% - tubo R38 - cor 701" (vai no PDF e na conta do item)
-function textoTecido(m, dados) {
+function textoTecido(m, dados, ocultarMedidas) {
   const c = colecaoDe(m, dados.categoria);
   const v = m && m.tabela && m.tabela.variante;
   const opcao = (c || (m && m.precosVariante)) && v ? v.opcoes[varianteUsada(m, dados)] : "";
@@ -271,7 +274,9 @@ function textoTecido(m, dados) {
     opcao && (v.rotulo === "Tubo" ? `tubo ${opcao}` : v.rotulo === "Abertura" ? `Abertura ${opcao.toLowerCase()}` : opcao),
     dados.cor && `cor ${/^\d/.test(dados.cor) ? dados.cor : dados.cor.toLowerCase()}`,
     m && m.tabela && m.tabela.corBlackout && dados.corBlackout && `blackout ${dados.corBlackout.toLowerCase()}`,
-    m && m.tabela && m.tabela.franzimentos && (c || !m.tabela.colecoes.length) && textoFranzimento(m, dados),
+    m && m.tabela && m.tabela.franzimentos && (c || !m.tabela.colecoes.length) && textoFranzimento(m, dados, ocultarMedidas),
+    // Ocultando medidas, toda cortina de tecido mostra o franzimento (ex.: Acortinado: "Franzimento 2,5x")
+    ocultarMedidas && m && m.calculo === "tecido" && !(m.tabela && m.tabela.franzimentos) && textoFranzimento(m, dados, true),
   ].filter(Boolean).join(" - ");
 }
 
@@ -1072,7 +1077,7 @@ async function gerarPDF() {
     const adicionais = adicionaisDe(m, dados).map((a) => a.pdf).join(", ");
     const bando = bandoDe(m, dados);
     const motor = motorDe(m, dados), controle = controleDe(m, dados);
-    const desc = [titulo, textoTecido(m, dados), adicionais, m.guia && dados.guia && "Com guia", bando && `Com ${bando.texto}`, motor && motor.nome, controle && controle.nome, dados.descricao, !ocultarMedidas && r.medida].filter(Boolean).join("\n");
+    const desc = [titulo, textoTecido(m, dados, ocultarMedidas), adicionais, m.guia && dados.guia && "Com guia", bando && `Com ${bando.texto}`, motor && motor.nome, controle && controle.nome, dados.descricao, !ocultarMedidas && r.medida].filter(Boolean).join("\n");
     // Preço já com o ajuste interno embutido
     return [txt(dados.ambiente || "-"), txt(desc), String(r.qtd || 1), txt(reais.format(totalAjustado))];
   });
