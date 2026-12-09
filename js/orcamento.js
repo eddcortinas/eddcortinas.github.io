@@ -83,10 +83,10 @@ function baseNumero(tipo, data) {
 /* Condições comerciais
    - Validade do orçamento: dias corridos a partir da data
    - Previsão: maior prazo de produção entre os itens (dias úteis) + instalação
-   - Pagamento: à vista com desconto, ou cartão em parcelas sem juros sobre o total cheio */
+   - Pagamento: à vista pelo total (já com o desconto dado), ou cartão em até 6x com acréscimo de 10% sobre o à vista */
 const VALIDADE_DIAS = 15;
 const DIAS_INSTALACAO = 2;
-const PAGAMENTO = { descontoAvista: 5, parcelas: 6 };
+const PAGAMENTO = { acrescimoCartao: 10, parcelas: 6 };
 
 // Datas no formato do campo (AAAA-MM-DD), sem passar por UTC
 const paraData = (iso) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d); };
@@ -105,10 +105,11 @@ function somarDiasUteis(iso, dias) {
   }
   return paraIso(d);
 }
-const condicoesPagamento = (total) => ({
-  avista: total * (1 - PAGAMENTO.descontoAvista / 100),
-  parcela: total / PAGAMENTO.parcelas,
-});
+// Ex.: R$ 1.000 à vista -> cartão R$ 1.100 em 6x de R$ 183,33
+const condicoesPagamento = (total) => {
+  const cartao = Math.round(total * (1 + PAGAMENTO.acrescimoCartao / 100) * 100) / 100;
+  return { avista: total, cartao, parcela: cartao / PAGAMENTO.parcelas };
+};
 
 const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const numero = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -730,7 +731,7 @@ function atualizar() {
   // Texto editado à mão com valores em R$ que não batem com o total de agora: avisa
   const p = condicoesPagamento(t.total);
   const valoresTexto = form.pagamento.value.match(/R\$\s?[\d.]+,\d{2}/g) || [];
-  const atuais = [t.total, p.avista, p.parcela].map((v) => reais.format(v).replace(/\s/g, " "));
+  const atuais = [t.total, p.avista, p.cartao, p.parcela].map((v) => reais.format(v).replace(/\s/g, " "));
   const desatualizado = form.pagamentoAuto.value !== "1" && t.total && valoresTexto.length &&
     !valoresTexto.some((v) => atuais.includes(v.replace(/R\$\s?/, "R$ ").replace(/\s/g, " ")));
   const dicaPag = document.querySelector("#dica-pagamento");
@@ -746,8 +747,8 @@ function atualizar() {
 function textoPagamentoPadrao(total) {
   if (!total) return "";
   const p = condicoesPagamento(total);
-  return `À vista: ${reais.format(p.avista)} (${PAGAMENTO.descontoAvista}% de desconto)\n` +
-    `Cartão: ${PAGAMENTO.parcelas}x de ${reais.format(p.parcela)} sem juros`;
+  return `À vista: ${reais.format(p.avista)}\n` +
+    `Cartão: ${reais.format(p.cartao)} em até ${PAGAMENTO.parcelas}x de ${reais.format(p.parcela)}`;
 }
 
 // Validade (só orçamento) e previsão de entrega calculada pelos prazos dos itens
