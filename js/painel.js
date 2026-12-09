@@ -37,8 +37,8 @@
   const telaEstreita = window.matchMedia("(max-width: 760px)");
   const CHAVE_TELA = "edd-orcamento-tela";
   const CHAVE_MENU = "edd-orcamento-menu-estreito";
-  const TELAS = ["painel", "orcamento", "lista", "clientes"];
-  const TITULOS = { painel: "Painel", orcamento: "Gerador de orçamento", lista: "Orçamentos", clientes: "Clientes" };
+  const TELAS = ["painel", "orcamento", "lista", "clientes", "recibo"];
+  const TITULOS = { painel: "Painel", orcamento: "Gerador de orçamento", lista: "Orçamentos", clientes: "Clientes", recibo: "Recibo" };
   const ABAS_FIXAS = ["comercial", "producao"];
   // Registro das outras abas do painel (pode ter sido criado antes deste arquivo carregar)
   window.painelAbas = window.painelAbas || {};
@@ -107,11 +107,8 @@
       if (parte && registro && typeof registro.parte === "function") registro.parte(parte);
       return mostrarTela("painel", { aba: destino });
     }
-    if (destino === "recibo") {
-      mostrarTela("orcamento", { rolar: false });
-      document.querySelector("#bloco-recibo").scrollIntoView({ block: "start" });
-      return;
-    }
+    // Recibo: tela própria, que começa pela escolha do orçamento ou pedido (js/orcamento.js)
+    if (destino === "recibo" && typeof window.abrirRecibo === "function") return window.abrirRecibo();
     mostrarTela(destino);
   }
 
@@ -128,6 +125,7 @@
     if (nome === "painel") { mostrarAba(aba); garantirDados(); }
     if (nome === "clientes") { desenharClientes(); garantirDados(); }
     if (nome === "lista") { avisoLista(""); carregarLista(); }
+    if (nome === "recibo" && typeof window.desenharTelaRecibo === "function") window.desenharTelaRecibo();
     if (rolar) window.scrollTo({ top: 0 });
   }
   // Item do menu marcado e tela guardada (recarregar a página volta para a mesma tela)
@@ -176,7 +174,7 @@
   function avisoTela(texto, ok) {
     if (telaAtual === "lista") return avisoLista(texto, ok);
     const alvo = document.querySelector(telaAtual === "clientes" ? "#clientes-msg" : "#painel-msg");
-    if (telaAtual === "orcamento") return aviso(texto, ok ? undefined : "");
+    if (telaAtual === "orcamento" || telaAtual === "recibo") return aviso(texto, ok ? undefined : "");
     alvo.textContent = texto;
     alvo.style.color = ok ? "#1f6b33" : "";
     alvo.hidden = !texto;
