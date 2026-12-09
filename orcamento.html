@@ -9,7 +9,7 @@
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/favicon-180.png">
   <!-- Recibos guardados no documento e aba Financeiro do painel -->
-  <link rel="stylesheet" href="css/financeiro.css?v=4">
+  <link rel="stylesheet" href="css/financeiro.css?v=5">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -332,29 +332,92 @@
             </div>
           </section>
 
-          <!-- Recibo: usa o cliente e o total acima. Campos vazios = preenchidos sozinhos (veja o texto cinza) -->
+
+          <p class="erro" id="erro" role="alert" hidden></p>
+
+          <div class="acoes">
+            <button type="button" class="btn btn--linha" id="novo">Novo orçamento</button>
+            <button type="button" class="btn btn--linha" id="salvar">Salvar</button>
+            <button type="button" class="btn btn--linha" id="ir-recibo" title="Faz o recibo deste documento na tela Recibo">Recibo</button>
+            <button type="submit" class="btn btn--primario">Baixar PDF</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ========== Recibo: escolhe o orçamento ou pedido aqui mesmo, sem abrir o gerador ========== -->
+      <section class="tela" id="tela-recibo" data-tela-corpo="recibo" aria-labelledby="titulo-recibo" hidden>
+        <div class="tela__cabeca">
+          <div>
+            <h1 id="titulo-recibo">Recibo</h1>
+            <p class="dica">Escolha o orçamento ou pedido e faça o recibo aqui, sem abrir o orçamento completo.</p>
+          </div>
+        </div>
+        <p class="erro recibo-tela__msg" id="recibo-msg" role="status" hidden></p>
+
+        <!-- Passo 1: de qual documento é o recibo -->
+        <div class="cartao recibo-escolha" id="recibo-escolha">
+          <h2>De qual orçamento ou pedido é o recibo?</h2>
+          <button type="button" class="recibo-atual" id="recibo-usar-atual" hidden></button>
+          <div class="recibo-escolha__filtros">
+            <input type="search" id="recibo-busca" class="campo-busca" placeholder="Buscar por cliente, nº ou bairro" autocomplete="off" aria-label="Buscar orçamento ou pedido">
+            <select id="recibo-filtro-tipo" aria-label="Filtrar por tipo de documento">
+              <option value="">Pedidos e orçamentos</option>
+              <option value="Pedido">Só pedidos</option>
+              <option value="Orçamento">Só orçamentos</option>
+            </select>
+          </div>
+          <p class="erro" id="recibo-lista-msg" role="status" hidden></p>
+          <ul class="salvos__lista recibo-docs" id="recibo-docs"></ul>
+          <p class="dica recibo-escolha__avulso">Recibo sem orçamento (serviço avulso)? <button type="button" class="link-botao" id="recibo-avulso">Fazer recibo avulso</button></p>
+        </div>
+
+        <!-- Passo 2: documento escolhido e o recibo dele -->
+        <div class="recibo-escolhido" id="recibo-escolhido" hidden>
+          <div class="cartao recibo-doc">
+            <div class="recibo-doc__dados">
+              <p class="salvos__titulo"><span class="salvos__tipo" id="recibo-doc-numero"></span><span id="recibo-doc-cliente"></span></p>
+              <p class="salvos__info" id="recibo-doc-info"></p>
+            </div>
+            <div class="recibo-doc__acoes">
+              <button type="button" class="btn btn--linha" id="recibo-trocar">Trocar documento</button>
+              <button type="button" class="link-botao" id="recibo-ver-gerador">Ver no gerador</button>
+            </div>
+          </div>
+          <!-- Recibo avulso: dados do cliente (vão para os campos do gerador) -->
+          <section class="bloco recibo-cliente" id="recibo-cliente" hidden>
+            <h2>Cliente</h2>
+            <div class="grade grade--4">
+              <label class="col-2">Nome do cliente<input id="recibo-cli-nome" data-espelho="cliente" autocomplete="off"></label>
+              <label>CPF/CNPJ (opcional)<input id="recibo-cli-doc" data-espelho="documento" inputmode="numeric" autocomplete="off"></label>
+              <label>Cidade (opcional)<input id="recibo-cli-cidade" data-espelho="cidade" autocomplete="off"></label>
+              <label class="col-2">Endereço (opcional)<input id="recibo-cli-endereco" data-espelho="endereco" autocomplete="off"></label>
+              <label>Bairro (opcional)<input id="recibo-cli-bairro" data-espelho="bairro" autocomplete="off"></label>
+            </div>
+          </section>
+          <!-- Recibo do documento escolhido. Os campos têm form="orc": continuam sendo do formulário do gerador
+               (salvam junto no documento), mas ficam nesta tela. Campos vazios = preenchidos sozinhos (veja o texto cinza) -->
           <section class="bloco recibo" id="bloco-recibo">
             <div class="bloco__titulo">
               <h2>Recibo</h2>
-              <span class="dica">Entrada, quitação ou valor total. Usa os dados do cliente lá de cima. Serve também para serviço avulso, sem itens.</span>
+              <span class="dica">Entrada, quitação ou valor total. Usa o cliente e o total do documento escolhido.</span>
             </div>
             <!-- Recibos já baixados deste documento: ficam guardados nele (campo "recibos") e entram no Financeiro do painel -->
             <div class="recibo__registro" id="recibos-registrados" hidden>
               <p class="recibo__saldo" id="recibos-saldo"></p>
               <ul class="recibo__lista" id="lista-recibos"></ul>
             </div>
-            <input type="hidden" name="recibos">
+            <input type="hidden" form="orc" name="recibos">
             <div class="grade grade--4">
               <label>Pagamento
-                <select name="reciboParte">
+                <select form="orc" name="reciboParte">
                   <option value="total">Valor total</option>
                   <option value="entrada">Entrada (sinal)</option>
                   <option value="restante">Restante (quitação)</option>
                 </select>
               </label>
-              <label>Valor recebido (R$)<input name="reciboValor" inputmode="decimal" placeholder="0,00"></label>
+              <label>Valor recebido (R$)<input form="orc" name="reciboValor" inputmode="decimal" placeholder="0,00"></label>
               <label>Forma de pagamento
-                <select name="reciboForma">
+                <select form="orc" name="reciboForma">
                   <option>Pix</option>
                   <option>Dinheiro</option>
                   <option>Cartão de crédito</option>
@@ -364,17 +427,17 @@
                   <option value="">Não informar</option>
                 </select>
               </label>
-              <label>Data (vazio = hoje)<input type="date" name="reciboData"></label>
+              <label>Data (vazio = hoje)<input type="date" form="orc" name="reciboData"></label>
             </div>
             <!-- Cartão de crédito: parcelas e taxa da máquina. A taxa só desconta no Financeiro e no EddFinança;
                  o recibo do cliente sai com o valor cheio. As opções vêm do TAXAS_CARTAO (js/orcamento.js) -->
             <div class="recibo__cartao" id="recibo-cartao" hidden>
-              <label>Parcelas no cartão<select name="reciboParcelas"></select></label>
+              <label>Parcelas no cartão<select form="orc" name="reciboParcelas"></select></label>
               <p class="dica recibo__taxa" id="dica-taxa"></p>
             </div>
             <div class="grade grade--4">
-              <label>Nº do recibo<input name="reciboNumero" placeholder="REC"></label>
-              <label class="col-3">Referente a<input name="reciboRef" placeholder="Ex.: serviço de manutenção de cortinas"></label>
+              <label>Nº do recibo<input form="orc" name="reciboNumero" placeholder="REC"></label>
+              <label class="col-3">Referente a<input form="orc" name="reciboRef" placeholder="Ex.: serviço de manutenção de cortinas"></label>
             </div>
             <p class="dica" id="dica-recibo"></p>
             <p class="erro" id="erro-recibo" role="alert" hidden></p>
@@ -386,15 +449,7 @@
             <!-- Aberto pelo "Registrar no pedido" da importação do extrato (Financeiro > Importar OFX): volta para lá -->
             <p class="recibo__voltar" id="recibo-voltar-ofx" hidden><button type="button" class="link-botao" id="voltar-ofx">Voltar para a importação do extrato</button></p>
           </section>
-
-          <p class="erro" id="erro" role="alert" hidden></p>
-
-          <div class="acoes">
-            <button type="button" class="btn btn--linha" id="novo">Novo orçamento</button>
-            <button type="button" class="btn btn--linha" id="salvar">Salvar</button>
-            <button type="submit" class="btn btn--primario">Baixar PDF</button>
-          </div>
-        </form>
+        </div>
       </section>
 
       <!-- ========== Orçamentos e pedidos salvos no servidor (cada um vê os seus; o administrador vê todos) ========== -->
@@ -533,8 +588,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
   <script src="js/tabela-tecidos.js?v=7" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
-  <script src="js/painel.js?v=5" defer></script>
-  <script src="js/orcamento.js?v=51" defer></script>
+  <script src="js/painel.js?v=6" defer></script>
+  <script src="js/orcamento.js?v=52" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
   <script src="js/prod-relatorio.js?v=1" defer></script>

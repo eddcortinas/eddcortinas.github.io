@@ -118,6 +118,9 @@ const form = document.querySelector("#orc");
 const listaItens = document.querySelector("#itens");
 const tplItem = document.querySelector("#tpl-item");
 const erro = document.querySelector("#erro");
+// Tela Recibo: recado dela e o que está aberto nela ("escolher", "doc" ou "avulso"; veja "Tela Recibo")
+const reciboMsg = document.querySelector("#recibo-msg");
+let modoRecibo = "escolher";
 let MODELOS = []; // { nome, grupo, preco, calculo, alturamax, acessorios, fixo }
 
 /* ---------- Utilidades ---------- */
@@ -1319,6 +1322,7 @@ function atualizarRecibo(t) {
         `O recibo do cliente sai com ${reais.format(r.valor)}.`
       : `Taxa da máquina em ${r.parcelas}x: ${textoTaxa(tx.taxa)}. O recibo do cliente sai com o valor cheio.`;
   desenharRecibos(t);
+  if (typeof desenharDocRecibo === "function" && modoRecibo !== "escolher") desenharDocRecibo();
 }
 
 /* ---------- Recibos guardados no documento ----------
@@ -1539,10 +1543,11 @@ form.reciboValor.addEventListener("input", () => soValorEmReais(form.reciboValor
 function conferirRecibo({ pdf }) {
   const erroRecibo = document.querySelector("#erro-recibo");
   erroRecibo.hidden = true;
-  form.querySelectorAll(".invalido").forEach((c) => c.classList.remove("invalido"));
+  document.querySelectorAll(".invalido").forEach((c) => c.classList.remove("invalido"));
   const r = dadosRecibo();
   const faltando = [];
-  if (!form.cliente.value.trim()) faltando.push(form.cliente);
+  // Sem nome: marca o campo do gerador e o "Nome do cliente" do recibo avulso
+  if (!form.cliente.value.trim()) faltando.push(form.cliente, document.querySelector("#recibo-cli-nome"));
   if (!r.valor) faltando.push(form.reciboValor);
   if (pdf && !r.referente) faltando.push(form.reciboRef);
   if (faltando.length) {
@@ -1602,6 +1607,169 @@ document.querySelector("#voltar-ofx").addEventListener("click", () => {
   if (fin && typeof fin.parte === "function") fin.parte("ofx");
   mostrarTela("painel", { aba: "financeiro" });
 });
+
+/* ---------- Tela Recibo ----------
+   Item "Recibo" do menu: tela própria, que começa pela escolha do orçamento ou pedido (lista com busca).
+   Escolhido, o documento é carregado por trás (o gerador não aparece) e o recibo é feito ali mesmo.
+   Os campos do recibo têm form="orc": continuam sendo do formulário do gerador e salvam no documento.
+   modoRecibo: "escolher" (lista), "doc" (orçamento ou pedido escolhido) ou "avulso" (sem orçamento). */
+const telaRecibo = document.querySelector("#tela-recibo");
+const listaDocsRecibo = document.querySelector("#recibo-docs");
+const RECIBO_MAX_LISTA = 40;
+const temAlgoNoGerador = () => !!form.cliente.value.trim() || totais().total > 0;
+const rotuloDoc = (tipo, numeroDoc) => (RE_NUMERO.test(numeroDoc || "") ? numeroDoc : `${tipo || "Orçamento"} nº ${numeroDoc || "-"}`);
+
+// Menu > Recibo: sempre começa pela escolha
+function abrirRecibo() {
+  modoRecibo = "escolher";
+  reciboMsg.hidden = true;
+  mostrarTela("recibo");
+  const busca = document.querySelector("#recibo-busca");
+  if (!window.matchMedia("(max-width: 900px)").matches) busca.focus({ preventScroll: true });
+}
+// Gerador > "Recibo": faz o recibo do documento que está aberto
+function reciboDoAberto() {
+  voltarExtrato.hidden = true;
+  modoRecibo = "doc";
+  reciboMsg.hidden = true;
+  mostrarTela("recibo");
+}
+function desenharTelaRecibo() {
+  const escolher = modoRecibo === "escolher";
+  document.querySelector("#recibo-escolha").hidden = !escolher;
+  document.querySelector("#recibo-escolhido").hidden = escolher;
+  document.querySelector("#recibo-cliente").hidden = modoRecibo !== "avulso";
+  if (escolher) {
+    desenharUsarAtual();
+    if (salvosCarregados) desenharDocsRecibo();
+    carregarDocsRecibo();
+  } else {
+    desenharDocRecibo();
+    if (modoRecibo === "avulso") espelharCliente();
+  }
+}
+// Atalho para o que já está aberto no gerador
+function desenharUsarAtual() {
+  const b = document.querySelector("#recibo-usar-atual");
+  b.hidden = !temAlgoNoGerador();
+  if (b.hidden) return;
+  const partes = [form.numero.value.trim() ? rotuloDoc(form.tipo.value, form.numero.value.trim()) : `${form.tipo.value} sem número`,
+    form.cliente.value.trim() || "sem nome", reais.format(totais().total)];
+  b.replaceChildren(Object.assign(document.createElement("small"), { textContent: "Continuar com o que está aberto no gerador" }),
+    Object.assign(document.createElement("strong"), { textContent: partes.join(" · ") }));
+}
+// Busca a lista (a mesma de "Meus orçamentos") e os recibos já guardados de cada um
+async function carregarDocsRecibo() {
+  if (!salvosCarregados) listaDocsRecibo.innerHTML = '<li><span class="vazio">Carregando...</span></li>';
+  const r = await buscarSalvos();
+  if (modoRecibo !== "escolher") return;
+  const msg = document.querySelector("#recibo-lista-msg");
+  msg.textContent = r.ok ? "" : r.erro;
+  msg.hidden = r.ok;
+  if (!r.ok) { listaDocsRecibo.innerHTML = ""; return; }
+  desenharDocsRecibo();
+  const ativos = orcamentosSalvos.filter((o) => !o.arquivado);
+  if (await buscarRecibosQueFaltam(ativos) && modoRecibo === "escolher") desenharDocsRecibo();
+}
+function desenharDocsRecibo() {
+  const simples = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const palavras = simples(document.querySelector("#recibo-busca").value).split(/\s+/).filter(Boolean);
+  const tipo = document.querySelector("#recibo-filtro-tipo").value;
+  const achados = orcamentosSalvos
+    .filter((o) => !o.arquivado && (!tipo || (o.tipo || "Orçamento") === tipo) &&
+      palavras.every((p) => simples([o.cliente, o.numero, o.bairro].join(" ")).includes(p)))
+    .sort((a, b) => String(b.atualizado || "").localeCompare(String(a.atualizado || "")));
+  if (!achados.length) {
+    listaDocsRecibo.innerHTML = `<li><span class="vazio">${orcamentosSalvos.length ? "Nada encontrado com essa busca." : "Nenhum orçamento ou pedido salvo ainda."}</span></li>`;
+    return;
+  }
+  const itens = achados.slice(0, RECIBO_MAX_LISTA).map((o) => {
+    const li = document.createElement("li");
+    const titulo = document.createElement("span");
+    titulo.className = "salvos__titulo";
+    const etiqueta = document.createElement("span");
+    etiqueta.className = `salvos__tipo${o.tipo === "Pedido" ? " salvos__tipo--pedido" : ""}`;
+    etiqueta.textContent = rotuloDoc(o.tipo, o.numero);
+    titulo.append(etiqueta, document.createTextNode(o.cliente || "sem nome"));
+    const valor = document.createElement("span");
+    valor.className = "salvos__valor";
+    valor.textContent = reais.format(o.total || 0);
+    // Recebido / falta (dos recibos já guardados no documento)
+    const recebido = somaRecibos(recibosDoDoc(o));
+    const falta = centavos((o.total || 0) - recebido);
+    const situacao = !recebido ? "" : falta > 0.005 ? `recebido ${reais.format(recebido)}, falta ${reais.format(falta)}` : "pago";
+    const info = document.createElement("span");
+    info.className = "salvos__info";
+    const data = extrasDoDoc(o).data;
+    info.textContent = [o.bairro, data ? `de ${dataBR(data)}` : "", situacao].filter(Boolean).join(" · ");
+    if (situacao === "pago") li.classList.add("is-pago");
+    const usar = botaoLinha("Fazer recibo", () => escolherDocRecibo(o.id, usar));
+    usar.classList.add("recibo-docs__usar");
+    usar.setAttribute("aria-label", `Fazer recibo de ${etiqueta.textContent}, ${o.cliente || "sem nome"}`);
+    li.append(titulo, valor, info, usar);
+    return li;
+  });
+  if (achados.length > RECIBO_MAX_LISTA) {
+    const mais = document.createElement("li");
+    mais.innerHTML = `<span class="vazio">Mostrando os ${RECIBO_MAX_LISTA} mais recentes de ${achados.length}. Use a busca para achar os outros.</span>`;
+    itens.push(mais);
+  }
+  listaDocsRecibo.replaceChildren(...itens);
+}
+async function escolherDocRecibo(id, botao) {
+  if (botao) { botao.disabled = true; botao.textContent = "Abrindo..."; }
+  try {
+    await abrirParaReceber(id);
+  } finally {
+    if (botao) { botao.disabled = false; botao.textContent = "Fazer recibo"; }
+  }
+}
+// Cartão do documento escolhido: nº, cliente, total, recebido e o que falta
+function desenharDocRecibo() {
+  if (modoRecibo === "escolher") return;
+  const avulso = modoRecibo === "avulso";
+  const etiqueta = document.querySelector("#recibo-doc-numero");
+  etiqueta.textContent = avulso ? "Recibo avulso"
+    : form.numero.value.trim() ? rotuloDoc(form.tipo.value, form.numero.value.trim()) : `${form.tipo.value} sem número`;
+  etiqueta.className = `salvos__tipo${!avulso && form.tipo.value === "Pedido" ? " salvos__tipo--pedido" : ""}`;
+  document.querySelector("#recibo-doc-cliente").textContent = form.cliente.value.trim() || (avulso ? "Escreva o nome do cliente abaixo" : "sem nome");
+  const total = centavos(totais().total), recebido = somaRecibos(recibosDaTela());
+  const info = avulso ? ["Sem orçamento: escreva o valor e o \"referente a\""] : [`Total ${reais.format(total)}`];
+  if (recebido) info.push(`recebido ${reais.format(recebido)}`, total - recebido > 0.005 ? `falta ${reais.format(total - recebido)}` : "pago por completo");
+  if (!avulso && !form.idServidor.value) info.push("ainda não salvo (salva ao guardar o recibo)");
+  document.querySelector("#recibo-doc-info").textContent = info.join(" · ");
+  document.querySelector("#recibo-ver-gerador").hidden = avulso;
+}
+// Recibo avulso: os campos do cliente escrevem nos campos do gerador
+function espelharCliente() {
+  telaRecibo.querySelectorAll("[data-espelho]").forEach((c) => { c.value = form[c.dataset.espelho].value; });
+}
+function reciboAvulso() {
+  if (temAlgoNoGerador() && !confirm("Fazer um recibo avulso? O que está aberto no gerador é salvo e sai da tela.")) return;
+  const fechado = fecharAtual();
+  novoOrcamento();
+  numerarNovo(fechado);
+  modoRecibo = "avulso";
+  reciboMsg.hidden = true;
+  desenharTelaRecibo();
+  window.scrollTo({ top: 0 });
+  document.querySelector("#recibo-cli-nome").focus({ preventScroll: true });
+}
+// Os campos do recibo ficam fora do <form>: mudanças neles também atualizam o resto
+telaRecibo.addEventListener("input", (e) => {
+  const c = e.target;
+  if (c.dataset.espelho) { form[c.dataset.espelho].value = c.value; c.classList.remove("invalido"); }
+  else if (c.form !== form) return;
+  atualizar();
+});
+telaRecibo.addEventListener("change", (e) => { if (e.target.form === form) atualizar(); });
+["#recibo-busca", "#recibo-filtro-tipo"].forEach((s) => document.querySelector(s).addEventListener("input", desenharDocsRecibo));
+document.querySelector("#recibo-usar-atual").addEventListener("click", reciboDoAberto);
+document.querySelector("#recibo-avulso").addEventListener("click", reciboAvulso);
+document.querySelector("#recibo-trocar").addEventListener("click", abrirRecibo);
+document.querySelector("#recibo-ver-gerador").addEventListener("click", () => { mostrarTela("orcamento"); });
+document.querySelector("#ir-recibo").addEventListener("click", reciboDoAberto);
+Object.assign(window, { abrirRecibo, desenharTelaRecibo });
 
 /* ---------- Pedido vindo do simulador do site (link #i=...) ---------- */
 function lerPedidoDoLink() {
@@ -1809,9 +1977,11 @@ const listaMsg = document.querySelector("#lista-msg");
 let orcamentosSalvos = [];
 
 function aviso(texto, cor = "#0B1D54") {
-  erro.textContent = texto;
-  erro.style.color = cor;
-  erro.hidden = !texto;
+  // Na tela Recibo o recado aparece lá (o do gerador fica escondido)
+  const alvo = typeof telaVisivel === "function" && telaVisivel() === "recibo" ? reciboMsg : erro;
+  alvo.textContent = texto;
+  alvo.style.color = cor;
+  alvo.hidden = !texto;
 }
 function resumoPara(dados, total) {
   const c = dados.campos || {};
@@ -2390,7 +2560,7 @@ buscaCliente.addEventListener("keydown", (e) => {
 form.cliente.addEventListener("input", () => { if (dicaCliente.classList.contains("ok")) { dicaCliente.classList.remove("ok"); dicaCliente.textContent = DICA_CLIENTE; } });
 
 // Abre um orçamento salvo: ele passa a ter o próprio rascunho neste aparelho
-async function abrirSalvo(id, totalSalvo) {
+async function abrirSalvo(id, totalSalvo, { tela = "orcamento" } = {}) {
   voltarExtrato.hidden = true;
   const r = await api("GET", `/orcamentos/${id}`).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
   if (!r.ok) { desenharLista(); return avisoTela(r.erro || "Não foi possível abrir."); }
@@ -2400,8 +2570,9 @@ async function abrirSalvo(id, totalSalvo) {
   form.idServidor.value = id;
   marcarSalvo();
   atualizar();
-  mostrarTela("orcamento", { rolar: false });
-  aviso(`${form.tipo.value} nº ${form.numero.value} aberto. Depois de alterar, clique em "Salvar".`);
+  if (tela === "recibo") modoRecibo = "doc";
+  mostrarTela(tela, { rolar: false });
+  aviso(tela === "recibo" ? "" : `${form.tipo.value} nº ${form.numero.value} aberto. Depois de alterar, clique em "Salvar".`);
   // Orçamento salvo antes de os itens guardarem o preço: recalculado com a tabela de hoje pode dar outro total
   const agora = totais().total;
   if (totalSalvo && Math.abs(agora - totalSalvo) > 0.01) {
@@ -2423,14 +2594,14 @@ async function abrirDocDoLink() {
   history.replaceState(null, "", location.pathname);
   await abrirParaReceber(link.id, { entrada: link.entrada, eddfin: true });
 }
-/* Abre um documento salvo já no bloco do recibo. Com entrada (e nada recebido ainda): recibo de entrada,
+/* Abre um documento salvo já na tela Recibo (sem mostrar o gerador). Com entrada (e nada recebido ainda): recibo de entrada,
    com o valor para escrever. Sem: recibo do que falta, com valor, número, data e "referente a" automáticos.
    Também é o "Registrar entrada" / "Registrar pagamento" da lista "Falta receber" da aba Financeiro.
    Com extrato ({ valor, data, forma }, do "Registrar no pedido" da importação do OFX): o recibo já vem
    com o valor, a data e a forma do lançamento do banco. */
 async function abrirParaReceber(id, { entrada = false, eddfin = false, extrato = null } = {}) {
   const salvo = resumoPorId.get(id);
-  await abrirSalvo(id, salvo && salvo.total);
+  await abrirSalvo(id, salvo && salvo.total, { tela: "recibo" });
   if (form.idServidor.value !== id) return; // não abriu: o aviso do erro já está na tela
   // Veio da importação do extrato: botão para voltar para lá depois de guardar
   voltarExtrato.hidden = !extrato;
@@ -2466,7 +2637,8 @@ async function abrirParaReceber(id, { entrada = false, eddfin = false, extrato =
           `(${reais.format(dadosRecibo().valor)}). Confira o valor e a forma de pagamento e toque em "Baixar recibo" (ou em "Só guardar").` + depois);
     }
   }
-  document.querySelector("#bloco-recibo").scrollIntoView({ block: "start" });
+  desenharTelaRecibo();
+  window.scrollTo({ top: 0 });
   // Entrada: o valor é o que o cliente deu, então o cursor já vai para ele
   if (deEntrada && form.reciboValor) form.reciboValor.focus({ preventScroll: true });
 }
