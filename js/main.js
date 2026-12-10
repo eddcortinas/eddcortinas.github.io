@@ -168,16 +168,13 @@ const simCondicoes = document.querySelector("#sim-condicoes");
 const simTotalCondicoes = document.querySelector("#sim-total-condicoes");
 
 /* Condições comerciais (mostradas na estimativa e na mensagem)
-   À vista: o valor total. Cartão: em até 6x, com acréscimo de 10% sobre o à vista
-   (ex.: R$ 1.000 à vista -> R$ 1.100 em 6x de R$ 183,33).
+   À vista: desconto sobre o total. Cartão: parcelas sem juros sobre o total cheio.
    Prazo: dias úteis de produção do modelo (data-prazo) + dias de instalação. */
-const PAGAMENTO = { acrescimoCartao: 10, parcelas: 6 };
+const PAGAMENTO = { descontoAvista: 5, parcelas: 6 };
 const DIAS_INSTALACAO = 2;
-const textoPagamento = (valor) => {
-  const cartao = Math.round(valor * (1 + PAGAMENTO.acrescimoCartao / 100) * 100) / 100;
-  return `À vista: <strong>${reais.format(valor)}</strong> ou ` +
-    `<strong>${reais.format(cartao)}</strong> em até ${PAGAMENTO.parcelas}x de <strong>${reais.format(cartao / PAGAMENTO.parcelas)}</strong> no cartão.`;
-};
+const textoPagamento = (valor) =>
+  `À vista: <strong>${reais.format(valor * (1 - PAGAMENTO.descontoAvista / 100))}</strong> (${PAGAMENTO.descontoAvista}% de desconto) ou ` +
+  `<strong>${PAGAMENTO.parcelas}x de ${reais.format(valor / PAGAMENTO.parcelas)}</strong> sem juros no cartão.`;
 const textoPrazo = (dias) => `Prazo: até ${dias + DIAS_INSTALACAO} dias úteis após a medição (produção + instalação).`;
 const semTags = (html) => html.replace(/<[^>]+>/g, "");
 
