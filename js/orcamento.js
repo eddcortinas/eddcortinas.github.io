@@ -1975,6 +1975,9 @@ formAcesso.addEventListener("submit", async (e) => {
    "Salvar" (e "Baixar PDF") guardam o orçamento no servidor; "Meus orçamentos" lista, busca e reabre.
    Cada pessoa vê os seus; o administrador vê todos. */
 const STATUS = ["Orçamento", "Aprovado", "Em produção", "Pronto", "Instalado", "Perdido"];
+// Nome que aparece na tela. O servidor continua guardando "Instalado" (os antigos também aparecem como Entregue)
+const NOME_STATUS = { "Orçamento": "Em aberto", "Instalado": "Entregue" };
+const nomeStatus = (s) => NOME_STATUS[s || "Orçamento"] || s;
 const listaOrc = document.querySelector("#lista-orc");
 const listaMsg = document.querySelector("#lista-msg");
 let orcamentosSalvos = [];
@@ -2207,10 +2210,10 @@ function desenharLista() {
     const abrir = botaoLinha("Abrir", () => abrirSalvo(o.id, o.total));
     const sel = document.createElement("select");
     sel.setAttribute("aria-label", "Status");
-    sel.innerHTML = STATUS.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${s === "Orçamento" ? "Em aberto" : s}</option>`).join("");
+    sel.innerHTML = STATUS.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${nomeStatus(s)}</option>`).join("");
     sel.addEventListener("change", async () => {
       const res = await mudarStatus(o, sel.value);
-      avisoLista(res.ok ? `Nº ${o.numero}: status "${sel.value}".` : res.erro || "Não deu certo, tente de novo.", res.ok);
+      avisoLista(res.ok ? `Nº ${o.numero}: status "${nomeStatus(sel.value)}".` : res.erro || "Não deu certo, tente de novo.", res.ok);
       desenharLista();
     });
     // "Apagar" não some de vez: vai para "Desativados", de onde dá para restaurar.
@@ -2286,6 +2289,8 @@ async function mudarStatus(o, status) {
   const res = await api("POST", "/orcamentos/status", { id: o.id, status }).catch(() => ({ ok: false }));
   // O servidor também grava a hora da mudança (vale para "Instalados nos últimos 30 dias")
   if (res.ok) { o.status = status; o.atualizado = new Date().toISOString(); anotarRecente(o.id, { status, atualizado: o.atualizado }); }
+  // Passou para "Pronto" sem data (ou com data que ainda não chegou): fica com a data de hoje (dá para trocar no campo "Ficou pronto em" da Produção)
+  if (res.ok && status === "Pronto" && (!o.pronto || o.pronto > hoje())) await mudarPronto(o, hoje());
   return res;
 }
 

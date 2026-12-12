@@ -372,7 +372,7 @@
   // Pedido com saldo: situação, cliente, nº e quanto já pagou, quanto falta e "Recebi" (abre o pedido no recibo)
   function linhaPedido({ o, recebido, falta }) {
     const li = criar("li", "fin-linha");
-    const status = !o.status || o.status === "Orçamento" ? "Em aberto" : o.status;
+    const status = nomeStatus(o.status);
     const cliente = o.cliente || "sem nome";
     li.append(
       selo(CLASSE_STATUS[o.status] ? `status-tag--${CLASSE_STATUS[o.status]}` : "", status),

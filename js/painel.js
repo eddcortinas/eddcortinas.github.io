@@ -842,7 +842,7 @@
   function etiquetaStatus(status) {
     const e = document.createElement("span");
     e.className = `status-tag${CLASSE_STATUS[status] ? ` status-tag--${CLASSE_STATUS[status]}` : ""}`;
-    e.textContent = !status || status === "Orçamento" ? "Em aberto" : status;
+    e.textContent = nomeStatus(status);
     return e;
   }
   function botao(conteudo, classe, acao) {
@@ -887,8 +887,8 @@
   const ETAPAS = [
     { nome: "A produzir", classe: "etapa-1", status: "Aprovado", prazo: true, tem: (o) => o.status === "Aprovado" || (o.tipo === "Pedido" && (!o.status || o.status === "Orçamento")) },
     { nome: "Em produção", classe: "etapa-2", status: "Em produção", prazo: true, tem: (o) => o.status === "Em produção" },
-    { nome: "Pronto para instalar", classe: "etapa-3", status: "Pronto", tem: (o) => o.status === "Pronto" },
-    { nome: "Instalados", classe: "etapa-4", status: "Instalado", tem: (o) => o.status === "Instalado", recentes: true },
+    { nome: "Pronto para instalar", classe: "etapa-3", status: "Pronto", data: true, tem: (o) => o.status === "Pronto" },
+    { nome: "Entregues", classe: "etapa-4", status: "Instalado", tem: (o) => o.status === "Instalado", recentes: true },
   ];
   /* Data de pronto: quantos dias faltam (negativo = atrasado; null = sem data) */
   function diasParaPronto(o) {
@@ -899,6 +899,14 @@
   }
   const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
   function textoPronto(o) {
+    // Pronto para instalar: o dia em que ficou pronto
+    if (o.status === "Pronto") {
+      if (!o.pronto) return { texto: "Sem data de pronto", classe: "" };
+      const [a, m, d] = o.pronto.split("-").map(Number);
+      const n = -diasParaPronto(o);
+      const dia = `${DIAS_SEMANA[new Date(a, m - 1, d).getDay()]}, ${doisDigitos(d)}/${doisDigitos(m)}`;
+      return { texto: n > 0 ? `Pronto desde ${dia} (${plural(n, "dia", "dias")})` : n === 0 ? "Ficou pronto hoje" : `Fica pronto ${dia}`, classe: "prazo--ok" };
+    }
     const n = diasParaPronto(o);
     if (n === null) return { texto: "Sem data para ficar pronto", classe: "" };
     const [a, m, d] = o.pronto.split("-").map(Number);
@@ -952,7 +960,7 @@
       }
       const valor = document.createElement("span");
       valor.className = "agora__valor";
-      valor.textContent = n ? reais.format(e.soma) : e.recentes ? "Nada instalado nos últimos 30 dias" : "Nada nesta etapa";
+      valor.textContent = n ? reais.format(e.soma) : e.recentes ? "Nada entregue nos últimos 30 dias" : "Nada nesta etapa";
       if (e.atrasados) {
         const at = document.createElement("span");
         at.className = "prazo prazo--atrasado";
@@ -968,9 +976,18 @@
   }
   // Quantos aparecem em cada etapa antes do "Mostrar mais" (no celular, menos)
   const etapasAbertas = new Set();
+  /* No celular a Produção fica em caixinhas: cada etapa fechada (nome, quantidade e valor) e, dentro dela,
+     cada pedido mostra só nº, cliente, valor e o prazo. Um toque abre; o que estava aberto continua aberto. */
+  const colunasAbertas = new Set();
+  const fichasAbertas = new Set();
   function ficha(o, comPrazo) {
     const li = document.createElement("li");
-    li.className = "ficha";
+    li.className = `ficha${fichasAbertas.has(o.id) ? " ficha--aberta" : ""}`;
+    li.addEventListener("click", (ev) => {
+      if (!telaEstreita.matches || ev.target.closest("select, input, button, label, a")) return;
+      const aberta = li.classList.toggle("ficha--aberta");
+      if (aberta) fichasAbertas.add(o.id); else fichasAbertas.delete(o.id);
+    });
     const topo = document.createElement("div");
     topo.className = "ficha__topo";
     const valor = document.createElement("span");
@@ -987,11 +1004,13 @@
     acoes.className = "ficha__acoes";
     const sel = document.createElement("select");
     sel.setAttribute("aria-label", `Status de ${o.numero || ""} (${o.cliente || "sem nome"})`);
-    STATUS.forEach((s) => sel.appendChild(new Option(s === "Orçamento" ? "Em aberto" : s, s, false, s === (o.status || "Orçamento"))));
+    STATUS.forEach((s) => sel.appendChild(new Option(nomeStatus(s), s, false, s === (o.status || "Orçamento"))));
     sel.addEventListener("change", async () => {
       sel.disabled = true;
       const res = await mudarStatus(o, sel.value);
-      avisoTela(res.ok ? `Nº ${o.numero}: status "${sel.value}".` : res.erro || "Não deu certo, tente de novo.", res.ok);
+      // Passou para "Pronto" sem data: fica com a data de hoje (dá para trocar no campo "Pronto em")
+      const extra = res.ok && sel.value === "Pronto" && o.pronto ? ` Pronto em ${dataBR(o.pronto)}.` : "";
+      avisoTela(res.ok ? `Nº ${o.numero}: status "${nomeStatus(sel.value)}".${extra}` : res.erro || "Não deu certo, tente de novo.", res.ok);
       desenharPainel();
     });
     acoes.append(sel, botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
@@ -1009,7 +1028,7 @@
     const rotulo = document.createElement("label");
     rotulo.className = "ficha__data";
     const txt = document.createElement("span");
-    txt.textContent = "Pronto em";
+    txt.textContent = o.status === "Pronto" ? "Ficou pronto em" : "Pronto em";
     const campo = document.createElement("input");
     campo.type = "date";
     campo.value = o.pronto || "";
@@ -1090,8 +1109,20 @@
       cartoes.push(cartao);
 
       const coluna = document.createElement("section");
-      coluna.className = `coluna ${e.classe}`;
+      const colunaAberta = colunasAbertas.has(e.nome);
+      coluna.className = `coluna ${e.classe}${colunaAberta ? " coluna--aberta" : ""}`;
       coluna.setAttribute("aria-label", e.nome);
+      // Cabeçalho da etapa: no celular é o botão que abre e fecha a caixinha
+      const cabBotao = document.createElement("button");
+      cabBotao.type = "button";
+      cabBotao.className = "coluna__cab";
+      cabBotao.setAttribute("aria-expanded", String(colunaAberta));
+      cabBotao.addEventListener("click", () => {
+        if (!telaEstreita.matches) return;
+        const aberta = coluna.classList.toggle("coluna--aberta");
+        cabBotao.setAttribute("aria-expanded", String(aberta));
+        if (aberta) colunasAbertas.add(e.nome); else colunasAbertas.delete(e.nome);
+      });
       const cab = document.createElement("div");
       cab.className = "coluna__topo";
       const h3 = document.createElement("h3");
@@ -1102,27 +1133,31 @@
       cab.append(h3, qtd);
       const somaTxt = paragrafo("coluna__soma", contados.length
         ? reais.format(soma) + (e.recentes && !mes ? " · últimos 30 dias" : "")
-        : e.recentes ? (mes ? "Nada instalado deste mês" : "Nada instalado nos últimos 30 dias") : "Nada nesta etapa");
+        : e.recentes ? (mes ? "Nada entregue deste mês" : "Nada entregue nos últimos 30 dias") : "Nada nesta etapa");
       if (e.atrasados) {
         const at = document.createElement("span");
         at.className = "prazo prazo--atrasado coluna__atrasados";
         at.textContent = plural(e.atrasados, "atrasado", "atrasados");
         somaTxt.append(" ", at);
       }
+      cabBotao.append(cab, somaTxt);
+      const corpo = document.createElement("div");
+      corpo.className = "coluna__corpo";
       const ul = document.createElement("ul");
       ul.className = "coluna__lista";
       const aberta = etapasAbertas.has(e.nome);
-      (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o, e.prazo)));
+      (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o, e.prazo || e.data)));
       if (!contados.length) ul.appendChild(itemVazio(mes ? "Nenhum pedido deste mês aqui." : "Nenhum pedido aqui agora."));
-      coluna.append(cab, somaTxt, ul);
+      corpo.appendChild(ul);
+      coluna.append(cabBotao, corpo);
       if (contados.length > maxFichas) {
-        coluna.appendChild(botao(aberta ? "Mostrar menos" : `Mostrar mais ${contados.length - maxFichas}`, "link-botao", () => {
+        corpo.appendChild(botao(aberta ? "Mostrar menos" : `Mostrar mais ${contados.length - maxFichas}`, "link-botao", () => {
           if (aberta) etapasAbertas.delete(e.nome); else etapasAbertas.add(e.nome);
           desenharPainel();
         }));
       }
       if (e.recentes && !mes && lista.length > contados.length) {
-        coluna.appendChild(botao(`Ver todos os instalados (${lista.length})`, "link-botao", () => abrirListaCom({ status: e.status })));
+        corpo.appendChild(botao(`Ver todos os entregues (${lista.length})`, "link-botao", () => abrirListaCom({ status: e.status })));
       }
       colunas.push(coluna);
     });
@@ -1143,12 +1178,12 @@
       if (abertos) {
         const aviso = document.createElement("span");
         aviso.className = `producao__fora${atrasados ? " producao__fora--atrasado" : ""}`;
-        aviso.textContent = `${plural(abertos, "pedido de outro mês ainda não instalado", "pedidos de outros meses ainda não instalados")}${atrasados ? ` (${plural(atrasados, "atrasado", "atrasados")})` : ""}.`;
+        aviso.textContent = `${plural(abertos, "pedido de outro mês ainda não entregue", "pedidos de outros meses ainda não entregues")}${atrasados ? ` (${plural(atrasados, "atrasado", "atrasados")})` : ""}.`;
         const ver = botao("Ver todos os meses", "link-botao", () => { mesProducao = TODOS_MESES; desenharPainel(); });
         texto.append(" ", aviso, " ", ver);
       }
     } else {
-      texto.textContent = "Todos os meses juntos. Instalados: só os dos últimos 30 dias no quadro; a visão geral e o relatório têm todos.";
+      texto.textContent = "Todos os meses juntos. Entregues: só os dos últimos 30 dias no quadro; a visão geral e o relatório têm todos.";
     }
     const acoes = document.createElement("div");
     acoes.className = "producao__acoes";
@@ -1264,7 +1299,7 @@
       const dias = ETAPAS[i].prazo ? diasParaPronto(o) : null;
       pedidos.push({
         mes: mesDe(o), numero: o.numero || "", tipo: o.tipo || "", cliente: o.cliente || "sem nome", bairro: o.bairro || "",
-        data: dataDoc(o), etapa: ETAPAS[i].nome, etapaIndice: i, pronto: ETAPAS[i].prazo ? o.pronto || "" : "",
+        data: dataDoc(o), etapa: ETAPAS[i].nome, etapaIndice: i, pronto: ETAPAS[i].prazo || ETAPAS[i].data ? o.pronto || "" : "",
         atrasado: dias !== null && dias < 0, valor: Number(o.total) || 0, dono: o.dono || "",
       });
     });
