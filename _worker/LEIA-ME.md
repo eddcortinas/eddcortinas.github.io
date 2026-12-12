@@ -18,6 +18,12 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
   no metadado `pr` (não mexe em `a`); `GET /orcamentos` devolve `pronto`; `POST /orcamentos` mantém o `pr`.
   Sem essa rota, o gerador guarda a data só no aparelho (localStorage `edd-orcamento-pronto`) e avisa.
 
+- **Salvamento e numeração (dez/2026):** contador por mês e tipo (`cfg:seq:ORC 12/26-`), porque a lista do KV
+  leva até 1 minuto para mostrar um documento novo e dois salvos em seguida ganhavam o mesmo número.
+  `POST /orcamentos/renumerar` agora só renumera **orçamentos**: pedidos (tipo Pedido ou status Aprovado, Em produção,
+  Pronto, Instalado) ficam com o número que têm, e os números deles são pulados. A resposta traz `pedidos`.
+- Em 12/12/2026 o worker no ar ainda era o de 14/10/2026 (contador simples `cfg:numero`, sem `dt`, `pr` nem `/financeiro`).
+
 ## Publicar só o Financeiro (quando o worker no ar ainda é o antigo)
 Não precisa publicar a numeração nova junto. No código que está no ar (`workers_get_worker_code`):
 1. Colar `RE_ID_CONTA`, `RE_DIA` e a função `contaValida` perto do topo (depois de `deB64url`).
