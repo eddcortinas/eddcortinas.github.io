@@ -99,15 +99,27 @@ async function todasAsChaves(env) {
   } while (cursor);
   return chaves;
 }
-// Próximo número do mês e do tipo, olhando todos os documentos (de todos os usuários)
+/* Contador do mês e do tipo (chave "cfg:seq:ORC 12/26-"). A lista do KV pode levar até 1 minuto para
+   mostrar um documento que acabou de ser salvo; o contador é uma chave só, que aparece na hora.
+   Assim dois orçamentos salvos em seguida não ganham o mesmo número. */
+const chaveContador = (base) => `cfg:seq:${base}`;
+const lerContador = async (env, base) => parseInt(await env.USUARIOS.get(chaveContador(base)), 10) || 0;
+// Próximo número do mês e do tipo, olhando todos os documentos (de todos os usuários) e o contador
 async function proximoNumero(env, tipo, data, ignorarId = "") {
   const base = baseNumero(tipo, data);
-  let maior = 0;
+  let maior = await lerContador(env, base);
   for (const k of await todasAsChaves(env)) {
     const n = (k.metadata || {}).n;
     if (k.name !== `o:${ignorarId}` && String(n || "").startsWith(base)) maior = Math.max(maior, sequencia(n));
   }
   return base + String(maior + 1).padStart(3, "0");
+}
+// Depois de usar um número automático, o contador do mês acompanha
+async function anotarNumero(env, numero) {
+  const m = RE_NUMERO.exec(String(numero || ""));
+  if (!m) return;
+  const base = `${m[1]} ${m[2]}/${m[3]}-`;
+  if (sequencia(numero) > await lerContador(env, base)) await env.USUARIOS.put(chaveContador(base), String(sequencia(numero)));
 }
 
 async function tratar(req, env) {
@@ -182,11 +194,14 @@ async function tratar(req, env) {
     // Numeração: sem número, pega o próximo do mês e do tipo
     let numero = String(r.numero || "").trim().slice(0, 20);
     // Documento novo com número automático que outra pessoa acabou de usar: pega o seguinte
+    // (ou que o contador do mês já passou, porque a lista ainda não mostra o outro)
     if (!meta && RE_NUMERO.test(numero)) {
       const usados = (await todasAsChaves(env)).map((k) => (k.metadata || {}).n);
-      if (usados.includes(numero)) numero = "";
+      const m = RE_NUMERO.exec(numero);
+      if (usados.includes(numero) || sequencia(numero) <= await lerContador(env, `${m[1]} ${m[2]}/${m[3]}-`)) numero = "";
     }
     if (!numero) numero = await proximoNumero(env, r.tipo, r.data, id);
+    await anotarNumero(env, numero);
     if (dados.dados.campos) dados.dados.campos.numero = numero;
     const cortar = (s, t) => String(s || "").slice(0, t);
     const novoMeta = {
@@ -252,8 +267,10 @@ async function tratar(req, env) {
     return [200, { ok: true, versao }];
   }
 
-  /* Reorganiza a numeração de TODOS os documentos salvos (arquivados também):
-     separa por tipo e pelo mês da data do documento e numera em ordem de data (001, 002...).
+  /* Reorganiza a numeração dos ORÇAMENTOS salvos (arquivados também):
+     separa pelo mês da data do documento e numera em ordem de data (ORC 12/26-001, 002...).
+     Pedidos ficam com o número que já têm: tipo Pedido ou orçamento já aprovado (Aprovado, Em produção,
+     Pronto, Instalado). Os números que eles usam são pulados, para nada ficar repetido.
      { aplicar: false } só mostra como ficaria; { aplicar: true } grava. A data de "alterado em" não muda. */
   if (rota === "POST /orcamentos/renumerar") {
     const docs = [];
@@ -268,11 +285,16 @@ async function tratar(req, env) {
     // Ordem: data do documento; no mesmo dia, o número antigo; depois a hora em que foi salvo
     const ordemAntiga = (n) => sequencia(n) || parseInt(n, 10) || 0;
     docs.sort((a, b) => a.data.localeCompare(b.data) || ordemAntiga(a.antigo) - ordemAntiga(b.antigo) || String(a.m.a).localeCompare(String(b.m.a)));
+    const ehPedido = (d) => d.tipo === "Pedido" || ["Aprovado", "Em produção", "Pronto", "Instalado"].includes(d.m.s);
+    const ocupados = new Set(docs.filter(ehPedido).map((d) => d.antigo));
     const contagem = {};
     for (const d of docs) {
+      if (ehPedido(d)) { d.novo = d.antigo; continue; }
       const base = baseNumero(d.tipo, d.data);
-      contagem[base] = (contagem[base] || 0) + 1;
-      d.novo = base + String(contagem[base]).padStart(3, "0");
+      do {
+        contagem[base] = (contagem[base] || 0) + 1;
+        d.novo = base + String(contagem[base]).padStart(3, "0");
+      } while (ocupados.has(d.novo));
     }
     const mudancas = docs.filter((d) => d.novo !== d.antigo || d.m.dt !== d.data);
     if (dados.aplicar) {
@@ -280,9 +302,17 @@ async function tratar(req, env) {
         d.value.campos = { ...(d.value.campos || {}), numero: d.novo };
         await env.USUARIOS.put(d.chave, JSON.stringify(d.value), { metadata: { ...d.m, n: d.novo, t: d.tipo, dt: d.data } });
       }
+      // Contador de cada mês: o maior número em uso depois da reorganização
+      const maiores = {};
+      for (const d of docs) {
+        const m = RE_NUMERO.exec(d.novo);
+        if (m) { const base = `${m[1]} ${m[2]}/${m[3]}-`; maiores[base] = Math.max(maiores[base] || 0, sequencia(d.novo)); }
+      }
+      for (const [base, n] of Object.entries(maiores)) await env.USUARIOS.put(chaveContador(base), String(n));
     }
     return [200, {
       total: docs.length,
+      pedidos: docs.filter(ehPedido).length,
       aplicado: !!dados.aplicar,
       mudancas: mudancas.filter((d) => d.novo !== d.antigo).map((d) => ({ id: d.chave.slice(2), tipo: d.tipo, cliente: d.m.c || "", data: d.data, de: d.antigo, para: d.novo })),
     }];

@@ -187,7 +187,7 @@
             </ul>
             <div class="grafico__area" id="grafico-area"></div>
             <div class="grafico__tabela" id="grafico-tabela" hidden></div>
-            <p class="dica grafico__dica">Convertidos são os orçamentos com status Aprovado, Em produção, Pronto ou Instalado: a parte escura da coluna azul.</p>
+            <p class="dica grafico__dica">Convertidos são os orçamentos com status Aprovado, Em produção, Pronto ou Entregue: a parte escura da coluna azul.</p>
           </section>
 
           <div class="painel__linha">
@@ -213,7 +213,7 @@
           <div class="kpis kpis--etapas" id="kpis-producao"></div>
           <div class="quadro" id="quadro-producao"></div>
           <section class="cartao producao__geral" id="producao-geral" aria-label="Visão geral por mês" hidden></section>
-          <p class="dica">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho.</p>
+          <p class="dica">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho. Ao passar para "Pronto", a data de hoje entra sozinha em "Ficou pronto em" (dá para trocar). No celular, toque na etapa e no pedido para abrir.</p>
         </section>
 
         <!-- Aba Financeiro: desenhada por js/financeiro.js (window.painelAbas.financeiro) -->
@@ -475,7 +475,7 @@
               <option>Aprovado</option>
               <option>Em produção</option>
               <option>Pronto</option>
-              <option>Instalado</option>
+              <option value="Instalado">Entregue</option>
               <option>Perdido</option>
             </select>
             <select id="filtro-mes" aria-label="Filtrar por mês">

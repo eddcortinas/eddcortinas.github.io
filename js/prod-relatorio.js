@@ -1,7 +1,7 @@
 /* =========================================================
    EDD Cortinas — Relatório da Produção (aba Produção do painel)
    O mês escolhido ou todos os meses juntos: quantos pedidos e quanto em cada etapa (A produzir, Em produção,
-   Pronto para instalar e Instalados), uma linha por mês e os pedidos um por um, com a data de pronto e os
+   Pronto para instalar e Entregues), uma linha por mês e os pedidos um por um, com a data de pronto e os
    atrasados. Baixa em PDF (jsPDF + autotable, os mesmos do orçamento) e em planilha (CSV).
    Quem junta os dados é o js/painel.js, que chama window.prodRelatorio.baixarPDF(dados) e baixarPlanilha(dados),
    com dados = { mes ("2026-11" ou "todos"), rotulo, dono, etapas: [nomes], meses: [{ mes, rotulo,

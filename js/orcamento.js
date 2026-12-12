@@ -924,7 +924,10 @@ function fecharAtual() {
   if (temAlgo) {
     separarSeTrocouCliente();
     const dados = dadosAtuais();
-    envio = api("POST", "/orcamentos", { id: form.idServidor.value, dados, resumo: resumoPara(dados, t.total) }).catch(() => null);
+    const idFechado = form.idServidor.value;
+    envio = api("POST", "/orcamentos", { id: idFechado, dados, resumo: resumoPara(dados, t.total) })
+      .then((r) => { if (r && r.ok) anotarRecente(r.id, resumoRecente(dados, t.total, r, !idFechado)); return r; })
+      .catch(() => null);
   }
   // Se veio de um link ou da lista, aquele continua guardado; o novo usa o rascunho geral
   if (chaveRascunho !== CHAVE_RASCUNHO) {
@@ -1972,6 +1975,9 @@ formAcesso.addEventListener("submit", async (e) => {
    "Salvar" (e "Baixar PDF") guardam o orçamento no servidor; "Meus orçamentos" lista, busca e reabre.
    Cada pessoa vê os seus; o administrador vê todos. */
 const STATUS = ["Orçamento", "Aprovado", "Em produção", "Pronto", "Instalado", "Perdido"];
+// Nome que aparece na tela. O servidor continua guardando "Instalado" (os antigos também aparecem como Entregue)
+const NOME_STATUS = { "Orçamento": "Em aberto", "Instalado": "Entregue" };
+const nomeStatus = (s) => NOME_STATUS[s || "Orçamento"] || s;
 const listaOrc = document.querySelector("#lista-orc");
 const listaMsg = document.querySelector("#lista-msg");
 let orcamentosSalvos = [];
@@ -1986,6 +1992,43 @@ function aviso(texto, cor = "#0B1D54") {
 function resumoPara(dados, total) {
   const c = dados.campos || {};
   return { numero: c.numero, tipo: c.tipo, cliente: c.cliente, bairro: c.bairro, data: c.data, total };
+}
+
+/* Salvos há pouco. O servidor guarda na hora, mas a lista dele pode levar até 1 minuto para mostrar
+   o que acabou de mudar (orçamento novo que não aparece, status ou valor que "volta"). Por alguns
+   minutos a lista usa o que foi salvo neste aparelho, até o servidor mostrar igual ou mais novo. */
+const CHAVE_RECENTES = "edd-orcamento-recentes";
+const RECENTE_MS = 3 * 60 * 1000;
+function lerRecentes() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_RECENTES)) || {}; } catch (e) { return {}; }
+}
+function anotarRecente(id, campos) {
+  if (!id) return;
+  const g = lerRecentes();
+  const agora = Date.now();
+  Object.keys(g).forEach((k) => { if (agora - (g[k].quando || 0) > RECENTE_MS) delete g[k]; });
+  g[id] = { ...(g[id] || {}), ...campos, id, quando: agora };
+  try { localStorage.setItem(CHAVE_RECENTES, JSON.stringify(g)); } catch (e) { /* sem espaço: segue sem guardar */ }
+}
+function resumoRecente(dados, total, r, novo) {
+  const c = dados.campos || {};
+  const resumo = { numero: r.numero || c.numero, tipo: c.tipo === "Pedido" ? "Pedido" : "Orçamento", cliente: c.cliente, bairro: c.bairro,
+    total: Math.round((Number(total) || 0) * 100) / 100, data: c.data || "", atualizado: new Date().toISOString() };
+  // (o "status" da resposta é o código HTTP, por isso o status do documento só entra no novo)
+  if (novo) Object.assign(resumo, { novo: true, status: "Orçamento", dono: usuarioAtual, arquivado: false, pronto: "" });
+  return resumo;
+}
+function aplicarRecentes(lista) {
+  const g = lerRecentes();
+  const agora = Date.now();
+  Object.values(g).forEach(({ quando, novo, ...campos }) => {
+    if (agora - (quando || 0) > RECENTE_MS) return;
+    const o = lista.find((x) => x.id === campos.id);
+    if (!o) { if (novo) lista.unshift({ ...campos }); return; }
+    // Alguém mudou depois (em outro aparelho): vale o do servidor
+    if (campos.atualizado && String(o.atualizado || "") > campos.atualizado) return;
+    Object.assign(o, campos);
+  });
 }
 
 /* Nome do cliente do orçamento salvo que está na tela. Mudar o nome NÃO cria outro documento:
@@ -2034,6 +2077,7 @@ async function salvarNoServidor({ silencioso = false } = {}) {
     if (!silencioso) aviso(r.erro || "Não foi possível salvar. Tente de novo.", "");
     return false;
   }
+  anotarRecente(r.id, resumoRecente(dados, t.total, r, !idAntes));
   form.idServidor.value = r.id;
   anotarRecibosSalvos(r.id, recibosDaTela());
   carregarClientes(); // cliente novo entra no cadastro
@@ -2166,10 +2210,10 @@ function desenharLista() {
     const abrir = botaoLinha("Abrir", () => abrirSalvo(o.id, o.total));
     const sel = document.createElement("select");
     sel.setAttribute("aria-label", "Status");
-    sel.innerHTML = STATUS.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${s === "Orçamento" ? "Em aberto" : s}</option>`).join("");
+    sel.innerHTML = STATUS.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${nomeStatus(s)}</option>`).join("");
     sel.addEventListener("change", async () => {
       const res = await mudarStatus(o, sel.value);
-      avisoLista(res.ok ? `Nº ${o.numero}: status "${sel.value}".` : res.erro || "Não deu certo, tente de novo.", res.ok);
+      avisoLista(res.ok ? `Nº ${o.numero}: status "${nomeStatus(sel.value)}".` : res.erro || "Não deu certo, tente de novo.", res.ok);
       desenharLista();
     });
     // "Apagar" não some de vez: vai para "Desativados", de onde dá para restaurar.
@@ -2178,7 +2222,7 @@ function desenharLista() {
       const nome = `${o.tipo || "Orçamento"} ${o.numero || ""} (${o.cliente || "sem nome"})`;
       if (!o.arquivado && !confirm(`Apagar ${nome}?\nEle vai para "Desativados" e pode ser restaurado depois.`)) return desenharLista();
       const res = await api("POST", "/orcamentos/arquivar", { id: o.id, arquivado: !o.arquivado }).catch(() => ({ ok: false }));
-      if (res.ok) o.arquivado = !o.arquivado;
+      if (res.ok) { o.arquivado = !o.arquivado; o.atualizado = new Date().toISOString(); anotarRecente(o.id, { arquivado: o.arquivado, atualizado: o.atualizado }); }
       avisoLista(res.ok ? `${nome} ${o.arquivado ? 'apagado. Está em "Desativados".' : "restaurado: voltou para a lista."}` : res.erro || "Não deu certo, tente de novo.", res.ok);
       desenharLista();
     });
@@ -2221,7 +2265,8 @@ botaoRenumerar.addEventListener("click", async () => {
   const linhas = previa.mudancas.slice(0, 12).map((m) => `${m.de || "(sem nº)"} -> ${m.para}  ${m.cliente}`);
   if (previa.mudancas.length > 12) linhas.push(`... e mais ${previa.mudancas.length - 12}`);
   const ok = confirm(`Reorganizar a numeração de ${previa.mudancas.length} de ${previa.total} documentos?\n` +
-    "Cada mês recomeça do 001, separado para orçamento (ORC) e pedido (PED), em ordem de data.\n\n" +
+    "Só os orçamentos mudam: cada mês recomeça do ORC 001, em ordem de data.\n" +
+    (previa.pedidos ? `Os ${previa.pedidos} pedidos (e orçamentos já aprovados) ficam com o número que já têm.\n\n` : "\n") +
     linhas.join("\n") +
     "\n\nAtenção: PDFs que já foram enviados a clientes continuam com o número antigo.");
   if (!ok) return avisoLista("");
@@ -2243,7 +2288,9 @@ botaoRenumerar.addEventListener("click", async () => {
 async function mudarStatus(o, status) {
   const res = await api("POST", "/orcamentos/status", { id: o.id, status }).catch(() => ({ ok: false }));
   // O servidor também grava a hora da mudança (vale para "Instalados nos últimos 30 dias")
-  if (res.ok) { o.status = status; o.atualizado = new Date().toISOString(); }
+  if (res.ok) { o.status = status; o.atualizado = new Date().toISOString(); anotarRecente(o.id, { status, atualizado: o.atualizado }); }
+  // Passou para "Pronto" sem data (ou com data que ainda não chegou): fica com a data de hoje (dá para trocar no campo "Ficou pronto em" da Produção)
+  if (res.ok && status === "Pronto" && (!o.pronto || o.pronto > hoje())) await mudarPronto(o, hoje());
   return res;
 }
 
@@ -2268,6 +2315,7 @@ async function mudarPronto(o, data) {
   const res = await api("POST", "/orcamentos/pronto", { id: o.id, pronto: data }).catch(() => ({ ok: false }));
   if (res.ok) {
     o.pronto = data;
+    anotarRecente(o.id, { pronto: data });
     guardarProntoLocal(o.id, "");
     return { ok: true };
   }
@@ -2287,6 +2335,7 @@ async function buscarSalvos() {
   const r = await api("GET", "/orcamentos").catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
   if (!r.ok || !Array.isArray(r.orcamentos)) return { ok: false, erro: r.erro || "Não foi possível carregar a lista." };
   orcamentosSalvos = r.orcamentos;
+  aplicarRecentes(orcamentosSalvos);
   resumoPorId = new Map(orcamentosSalvos.map((o) => [o.id, o]));
   aplicarDatasGuardadas(orcamentosSalvos);
   aplicarProntosLocais(orcamentosSalvos);

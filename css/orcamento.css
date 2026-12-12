@@ -385,6 +385,7 @@ body.bloqueado .app { display: none; }
 .coluna__lista { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .coluna__lista .vazio { padding: 10px 0; color: var(--suave); font-size: .85rem; }
 .coluna .link-botao { display: block; margin-top: 10px; text-align: left; }
+.coluna__cab { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: default; }
 .ficha { display: grid; gap: 3px; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 14px; background: var(--campo); }
 .ficha__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ficha__valor { font-weight: 800; font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -825,4 +826,25 @@ textarea { resize: vertical; }
 @media (max-width: 760px) {
   .producao__acoes { width: 100%; }
   .producao__acoes .btn { flex: 1; }
+}
+
+/* Produção no celular: caixinhas que abrem ao tocar (etapas e pedidos) */
+@media (max-width: 760px) {
+  #kpis-producao { display: none; }
+  .quadro { gap: 10px; }
+  .coluna { padding: 0; }
+  .coluna__cab { position: relative; padding: 14px 44px 12px 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .coluna__cab::after { content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; border-right: 2.5px solid var(--suave); border-bottom: 2.5px solid var(--suave); transform: translateY(-70%) rotate(45deg); transition: transform .2s; }
+  .coluna--aberta .coluna__cab::after { transform: translateY(-30%) rotate(-135deg); }
+  .coluna__cab .coluna__soma { margin: 2px 0 0; }
+  .coluna__corpo { display: none; padding: 0 12px 14px; }
+  .coluna--aberta .coluna__corpo { display: block; }
+  .ficha { position: relative; padding: 10px 36px 10px 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .ficha::after { content: ""; position: absolute; right: 14px; top: 20px; width: 7px; height: 7px; border-right: 2px solid var(--suave); border-bottom: 2px solid var(--suave); transform: rotate(45deg); transition: transform .2s; }
+  .ficha--aberta::after { top: 24px; transform: rotate(-135deg); }
+  .ficha:not(.ficha--aberta) .ficha__info,
+  .ficha:not(.ficha--aberta) .ficha__data,
+  .ficha:not(.ficha--aberta) .ficha__acoes { display: none; }
+  .ficha:not(.ficha--aberta) .ficha__prazo { margin-top: 4px; padding-top: 0; border-top: 0; }
+  .ficha:not(.ficha--aberta) .ficha__prazo .prazo { justify-self: start; }
 }
