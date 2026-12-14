@@ -404,7 +404,7 @@
         " e ", forte(plural(n.conv.qtd, "orçamento convertido", "orçamentos convertidos")), ".");
     } else if (aba === "producao") {
       const mes = mesProducao === TODOS_MESES ? "" : mesProducao;
-      const [aProduzir, emProducao, prontos] = contarEtapas(mes ? docs.filter((o) => mesDe(o) === mes) : docs, mes);
+      const [aProduzir, emProducao, prontos] = contarEtapas(docsDaProducao(docs, mes), mes);
       resumo.replaceChildren(mes ? `Pedidos de ${minuscula(rotuloMes(mes))}: ` : "Agora, todos os meses: ", forte(`${aProduzir.contados.length} a produzir`), ", ",
         forte(`${emProducao.contados.length} em produção`), " e ",
         forte(plural(prontos.contados.length, "pronto", "prontos")), " para instalar.");
@@ -916,6 +916,10 @@
     if (n === 1) return { texto: `Fica pronto amanhã`, classe: "prazo--perto" };
     return { texto: `Faltam ${n} dias (${dia})`, classe: n <= 3 ? "prazo--perto" : "prazo--ok" };
   }
+  // Pedidos que aparecem na Produção de um mês: os do mês e, em "Pronto para instalar", também os
+  // de meses anteriores que já estão prontos e ainda não foram entregues (só saem quando viram Instalado)
+  const prontoDeMesAnterior = (o, mes) => o.status === "Pronto" && /^20\d{2}-\d{2}$/.test(mesDe(o) || "") && mesDe(o) < mes;
+  const docsDaProducao = (docs, mes) => mes ? docs.filter((o) => mesDe(o) === mes || prontoDeMesAnterior(o, mes)) : docs;
   // Pedidos de cada etapa. "contados" é o que entra nos números (Instalados: só os dos últimos 30 dias;
   // com um mês escolhido na Produção, docs já vem só com os pedidos do mês e entram todos os instalados dele)
   function contarEtapas(docs, mes = "") {
@@ -980,7 +984,7 @@
      cada pedido mostra só nº, cliente, valor e o prazo. Um toque abre; o que estava aberto continua aberto. */
   const colunasAbertas = new Set();
   const fichasAbertas = new Set();
-  function ficha(o, comPrazo) {
+  function ficha(o, comPrazo, deOutroMes = false) {
     const li = document.createElement("li");
     li.className = `ficha${fichasAbertas.has(o.id) ? " ficha--aberta" : ""}`;
     li.addEventListener("click", (ev) => {
@@ -1015,6 +1019,12 @@
     });
     acoes.append(sel, botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
     li.append(topo, cliente, info);
+    if (deOutroMes) {
+      const antigo = document.createElement("span");
+      antigo.className = "prazo ficha__antigo";
+      antigo.textContent = `Pedido de ${minuscula(rotuloMes(mesDe(o)))}, ainda não entregue`;
+      li.appendChild(antigo);
+    }
     if (comPrazo) li.appendChild(campoPronto(o, li));
     li.appendChild(acoes);
     return li;
@@ -1073,7 +1083,7 @@
       return;
     }
     const mes = mesProducao === TODOS_MESES ? "" : mesProducao;
-    const docsMes = mes ? docs.filter((o) => mesDe(o) === mes) : docs;
+    const docsMes = docsDaProducao(docs, mes);
     desenharBarraProducao(barra, docs, mes);
     desenharGeralProducao(geral, docs, mes);
     const maxFichas = telaEstreita.matches ? 4 : 8;
@@ -1146,7 +1156,7 @@
       const ul = document.createElement("ul");
       ul.className = "coluna__lista";
       const aberta = etapasAbertas.has(e.nome);
-      (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o, e.prazo || e.data)));
+      (aberta ? contados : contados.slice(0, maxFichas)).forEach((o) => ul.appendChild(ficha(o, e.prazo || e.data, mes && prontoDeMesAnterior(o, mes))));
       if (!contados.length) ul.appendChild(itemVazio(mes ? "Nenhum pedido deste mês aqui." : "Nenhum pedido aqui agora."));
       corpo.appendChild(ul);
       coluna.append(cabBotao, corpo);
@@ -1172,7 +1182,8 @@
     texto.className = "producao__texto";
     if (mes) {
       texto.textContent = `Pedidos com data em ${minuscula(rotuloMes(mes))}.`;
-      const fora = contarEtapas(docs.filter((o) => mesDe(o) !== mes)).slice(0, ETAPAS_ABERTAS);
+      // Os prontos de meses anteriores já aparecem em "Pronto para instalar", então não entram no aviso
+      const fora = contarEtapas(docs.filter((o) => mesDe(o) !== mes && !prontoDeMesAnterior(o, mes))).slice(0, ETAPAS_ABERTAS);
       const abertos = fora.reduce((t, e) => t + e.lista.length, 0);
       const atrasados = fora.reduce((t, e) => t + e.atrasados, 0);
       if (abertos) {
@@ -1291,7 +1302,8 @@
   }
   // O que vai para o relatório (PDF e planilha): o mês escolhido ou todos, com todos os instalados
   function dadosRelatorio(docs, mes) {
-    const escopo = mes ? docs.filter((o) => mesDe(o) === mes) : docs;
+    // O mês leva junto os prontos de meses anteriores ainda não entregues, como no quadro
+    const escopo = docsDaProducao(docs, mes);
     const pedidos = [];
     escopo.forEach((o) => {
       const i = ETAPAS.findIndex((e) => e.tem(o));
@@ -1309,7 +1321,7 @@
       rotulo: mes ? nomeMes(mes) : "Todos os meses",
       dono: donoPainel,
       etapas: ETAPAS.map((e) => e.nome),
-      meses: producaoPorMes(escopo).map((l) => ({ ...l, rotulo: nomeMes(l.mes) })),
+      meses: producaoPorMes(mes ? escopo.filter((o) => mesDe(o) === mes) : escopo).map((l) => ({ ...l, rotulo: nomeMes(l.mes) })),
       pedidos,
     };
   }
