@@ -157,7 +157,7 @@ async function tratar(req, env) {
       const pag = await env.USUARIOS.list({ prefix: "o:", cursor });
       for (const k of pag.keys) {
         const m = k.metadata || {};
-        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", arquivado: !!m.x });
+        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", arquivado: !!m.x });
       }
       cursor = pag.list_complete ? null : pag.cursor;
     } while (cursor);
@@ -210,6 +210,7 @@ async function tratar(req, env) {
       s: meta ? meta.s : "Orçamento", d: meta ? meta.d : quem.u, a: new Date().toISOString(), x: meta ? meta.x : 0,
       dt: /^\d{4}-\d{2}-\d{2}$/.test(String(r.data || "")) ? r.data : (meta && meta.dt) || "",
       pr: (meta && meta.pr) || "",
+      in: (meta && meta.in) || "", ip: (meta && meta.ip) || "",
     };
     await env.USUARIOS.put(`o:${id}`, JSON.stringify(dados.dados), { metadata: novoMeta });
     return [200, { id, numero, status: novoMeta.s }];
@@ -239,6 +240,20 @@ async function tratar(req, env) {
     const { value, metadata } = await env.USUARIOS.getWithMetadata(`o:${id}`);
     if (!value || !metadata || !podeVer(metadata)) return [404, { erro: "Orçamento não encontrado." }];
     metadata.pr = pronto;
+    await env.USUARIOS.put(`o:${id}`, value, { metadata });
+    return [200, { ok: true }];
+  }
+
+  // Instalação agendada (aba Instalação da Produção): dia e período (manha ou tarde). Não mexe em "atualizado".
+  if (rota === "POST /orcamentos/instalacao") {
+    const id = String(dados.id || "");
+    const instalacao = String(dados.instalacao || "");
+    if (instalacao && !/^\d{4}-\d{2}-\d{2}$/.test(instalacao)) return [400, { erro: "Data inválida." }];
+    const periodo = instalacao && ["manha", "tarde"].includes(dados.periodo) ? dados.periodo : "";
+    const { value, metadata } = await env.USUARIOS.getWithMetadata(`o:${id}`);
+    if (!value || !metadata || !podeVer(metadata)) return [404, { erro: "Orçamento não encontrado." }];
+    metadata.in = instalacao;
+    metadata.ip = periodo;
     await env.USUARIOS.put(`o:${id}`, value, { metadata });
     return [200, { ok: true }];
   }

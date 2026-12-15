@@ -369,6 +369,13 @@
   }
   const abrirDoc = (o) => () => abrirSalvo(o.id, o.total);
   const rotuloAbrir = (o) => `Abrir ${o.tipo === "Pedido" ? "o pedido" : "o orçamento"} de ${o.cliente || "sem nome"}`;
+  // Instalação marcada na Produção (o dia em que costuma entrar o restante): " · instala 16/12 de manhã"
+  function textoInstalacao(o) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o.instalacao || "") || o.status === "Instalado") return "";
+    const periodo = o.periodo === "manha" ? " de manhã" : o.periodo === "tarde" ? " à tarde" : "";
+    const dia = o.instalacao === hoje() ? "hoje" : `${o.instalacao.slice(8, 10)}/${o.instalacao.slice(5, 7)}`;
+    return ` · instala ${dia}${periodo}`;
+  }
   // Pedido com saldo: situação, cliente, nº e quanto já pagou, quanto falta e "Recebi" (abre o pedido no recibo)
   function linhaPedido({ o, recebido, falta }) {
     const li = criar("li", "fin-linha");
@@ -376,7 +383,7 @@
     const cliente = o.cliente || "sem nome";
     li.append(
       selo(CLASSE_STATUS[o.status] ? `status-tag--${CLASSE_STATUS[o.status]}` : "", status),
-      quem(cliente, rotuloAbrir(o), abrirDoc(o), `${rotuloDoc(o)} · ${recebido ? `já pagou ${reais.format(recebido)}` : "ainda não pagou nada"}`),
+      quem(cliente, rotuloAbrir(o), abrirDoc(o), `${rotuloDoc(o)} · ${recebido ? `já pagou ${reais.format(recebido)}` : "ainda não pagou nada"}${textoInstalacao(o)}`),
       criar("span", "fin-linha__valor", reais.format(falta)),
       botao("Recebi", "btn btn--primario fin-linha__acao", () => abrirParaReceber(o.id, { entrada: !recebido }), `Recebi de ${cliente}`));
     return li;

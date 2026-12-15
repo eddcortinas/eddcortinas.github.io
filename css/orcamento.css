@@ -386,6 +386,35 @@ body.bloqueado .app { display: none; }
 .coluna__lista .vazio { padding: 10px 0; color: var(--suave); font-size: .85rem; }
 .coluna .link-botao { display: block; margin-top: 10px; text-align: left; }
 .coluna__cab { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: default; }
+/* Partes da Produção (Etapas e Instalação) */
+.subabas { display: inline-flex; gap: 4px; margin-bottom: 14px; padding: 3px; border: 1px solid var(--borda); border-radius: 999px; background: var(--branco); }
+.subaba { padding: 6px 16px; border: 0; border-radius: 999px; background: none; color: var(--suave); font: 700 .84rem var(--fonte-texto); cursor: pointer; white-space: nowrap; }
+.subaba:hover { color: var(--azul); }
+.subaba:focus-visible { outline: 2px solid var(--laranja); outline-offset: 1px; }
+.subaba[aria-selected="true"] { background: var(--azul); color: var(--branco); }
+/* Instalação: agenda por dia, com manhã e tarde lado a lado */
+.instalacao__texto { margin: 0 0 14px; }
+.instalacao { display: grid; gap: 16px; margin-bottom: 10px; }
+.agenda__dia { padding: 16px; border-radius: var(--raio); border-top: 4px solid #2a4699; background: var(--branco); box-shadow: var(--sombra); }
+.agenda__dia--hoje { border-top-color: var(--laranja); }
+.agenda__dia--atrasado { border-top-color: var(--vermelho); }
+.agenda__dia--sem { border-top-color: #9fb1e3; }
+.agenda__dia .link-botao { display: block; margin-top: 10px; text-align: left; }
+.agenda__periodos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.agenda__periodo h4 { margin: 0 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
+.agenda__periodo--sem { grid-column: 1 / -1; }
+.agenda__periodo--sem .coluna__lista, .agenda__grade { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.ficha__instalacao .ficha__data select { width: auto; flex: 0 1 150px; min-width: 0; padding: 5px 8px; font-size: .8rem; background-color: var(--branco); }
+.ficha__info .status-tag { margin-left: 2px; }
+.ficha .ficha__pagamento { justify-self: start; }
+.ficha .ficha__pagamento--falta { background: var(--laranja-claro); color: var(--laranja-texto); }
+@media (max-width: 760px) {
+  .subabas { display: flex; }
+  .subaba { flex: 1; }
+  .agenda__dia { padding: 14px 12px; }
+  .agenda__periodos { grid-template-columns: 1fr; }
+  .agenda__periodo--sem .coluna__lista, .agenda__grade { grid-template-columns: 1fr; }
+}
 .ficha { display: grid; gap: 3px; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 14px; background: var(--campo); }
 .ficha__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ficha__valor { font-weight: 800; font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }

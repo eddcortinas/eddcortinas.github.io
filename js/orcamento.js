@@ -2015,7 +2015,7 @@ function resumoRecente(dados, total, r, novo) {
   const resumo = { numero: r.numero || c.numero, tipo: c.tipo === "Pedido" ? "Pedido" : "Orçamento", cliente: c.cliente, bairro: c.bairro,
     total: Math.round((Number(total) || 0) * 100) / 100, data: c.data || "", atualizado: new Date().toISOString() };
   // (o "status" da resposta é o código HTTP, por isso o status do documento só entra no novo)
-  if (novo) Object.assign(resumo, { novo: true, status: "Orçamento", dono: usuarioAtual, arquivado: false, pronto: "" });
+  if (novo) Object.assign(resumo, { novo: true, status: "Orçamento", dono: usuarioAtual, arquivado: false, pronto: "", instalacao: "", periodo: "" });
   return resumo;
 }
 function aplicarRecentes(lista) {
@@ -2329,6 +2329,46 @@ async function mudarPronto(o, data) {
   return { ok: false, erro: res.erro || "Não deu certo, confira a internet e tente de novo." };
 }
 
+/* Instalação agendada (aba Instalação da Produção): dia e período (manhã ou tarde).
+   Vai para o servidor (POST /orcamentos/instalacao, guardada junto do resumo). Enquanto o servidor no ar
+   ainda não tem essa parte, fica guardada neste aparelho e o aviso diz isso. */
+const CHAVE_INSTALACAO = "edd-orcamento-instalacao";
+const PERIODOS = { manha: "Manhã", tarde: "Tarde" };
+function lerInstalacoesLocais() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_INSTALACAO)) || {}; } catch (e) { return {}; }
+}
+function guardarInstalacaoLocal(id, instalacao, periodo) {
+  const g = lerInstalacoesLocais();
+  if (instalacao) g[id] = { instalacao, periodo }; else delete g[id];
+  try { localStorage.setItem(CHAVE_INSTALACAO, JSON.stringify(g)); } catch (e) { /* sem espaço: segue sem guardar */ }
+}
+function aplicarInstalacoesLocais(lista) {
+  const g = lerInstalacoesLocais();
+  lista.forEach((o) => {
+    if (!o.instalacao && g[o.id]) { o.instalacao = g[o.id].instalacao; o.periodo = g[o.id].periodo || ""; }
+    if (!o.instalacao) o.periodo = "";
+  });
+}
+async function mudarInstalacao(o, instalacao, periodo) {
+  instalacao = /^\d{4}-\d{2}-\d{2}$/.test(instalacao || "") ? instalacao : "";
+  periodo = instalacao && PERIODOS[periodo] ? periodo : "";
+  const res = await api("POST", "/orcamentos/instalacao", { id: o.id, instalacao, periodo }).catch(() => ({ ok: false }));
+  if (res.ok) {
+    o.instalacao = instalacao; o.periodo = periodo;
+    anotarRecente(o.id, { instalacao, periodo });
+    guardarInstalacaoLocal(o.id, "");
+    return { ok: true };
+  }
+  // Servidor antigo (não conhece a rota): guarda só neste aparelho
+  const antigo = (res.status === 404 && /rota/i.test(res.erro || "")) || (res.status === 403 && /administrador/i.test(res.erro || ""));
+  if (antigo) {
+    o.instalacao = instalacao; o.periodo = periodo;
+    guardarInstalacaoLocal(o.id, instalacao, periodo);
+    return { ok: true, local: true };
+  }
+  return { ok: false, erro: res.erro || "Não deu certo, confira a internet e tente de novo." };
+}
+
 /* Lista do servidor: serve para "Meus orçamentos", o cadastro de clientes e o painel (js/painel.js) */
 let salvosCarregados = false;
 async function buscarSalvos() {
@@ -2339,6 +2379,7 @@ async function buscarSalvos() {
   resumoPorId = new Map(orcamentosSalvos.map((o) => [o.id, o]));
   aplicarDatasGuardadas(orcamentosSalvos);
   aplicarProntosLocais(orcamentosSalvos);
+  aplicarInstalacoesLocais(orcamentosSalvos);
   montarClientes(orcamentosSalvos);
   salvosCarregados = true;
   return { ok: true };
