@@ -1296,7 +1296,19 @@
     caixa.append(aviso, rotulo, linhaPeriodo);
     return caixa;
   }
-  // Pedido na agenda: nº, cliente, valor, etapa, o campo da instalação e "Instalado"
+  /* Pagamento do pedido (dos recibos guardados nele): quanto já pagou e quanto falta.
+     null enquanto os recibos ainda não foram lidos. A instalação é o dia de receber o restante. */
+  function pagamentoDoDoc(o) {
+    if (recibosPorLer(o)) return null;
+    const recebido = centavos(somaRecibos(recibosDoDoc(o)));
+    const falta = centavos((Number(o.total) || 0) - recebido);
+    return { recebido, falta: falta > 0.005 ? falta : 0 };
+  }
+  const faltaReceber = (lista) => centavos(lista.reduce((t, o) => t + ((pagamentoDoDoc(o) || {}).falta || 0), 0));
+  // Abre o pedido no Recibo, já no restante (ou no total, se ainda não pagou nada)
+  const reciboDaInstalacao = (o) => abrirParaReceber(o.id);
+  let lendoRecibos = false;
+  // Pedido na agenda: nº, cliente, valor, etapa, o campo da instalação, o pagamento e "Instalado"
   function fichaInstalacao(o) {
     const li = document.createElement("li");
     const t = textoInstalacao(o);
@@ -1319,18 +1331,40 @@
     info.className = "ficha__info";
     const etapa = ETAPAS.find((e) => e.tem(o));
     info.append([o.bairro, o.dono && o.dono !== usuarioAtual ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · "), " ", etiquetaStatus(etapa ? etapa.status : o.status));
+    // Pagamento: o que já pagou e o que falta receber (o restante costuma ser no dia da instalação)
+    const pag = pagamentoDoDoc(o);
+    const pagamento = document.createElement("span");
+    pagamento.className = `prazo ficha__pagamento${pag && pag.falta ? " ficha__pagamento--falta" : pag ? " prazo--ok" : ""}`;
+    pagamento.textContent = !pag ? "Conferindo os recibos..."
+      : !pag.falta ? "Pago por completo"
+      : pag.recebido ? `Já pagou ${reais.format(pag.recebido)} · falta ${reais.format(pag.falta)}`
+      : `Ainda não pagou · falta ${reais.format(pag.falta)}`;
     const acoes = document.createElement("div");
     acoes.className = "ficha__acoes";
     if (o.status === "Pronto") {
-      acoes.appendChild(botao("Instalado", "btn", async (ev) => {
+      const inst = botao("Instalado", "btn", async (ev) => {
         ev.currentTarget.disabled = true;
+        // O saldo é lido antes: mudar o status muda o "alterado em" e os recibos ficariam "por ler"
+        const p = pagamentoDoDoc(o);
         const res = await mudarStatus(o, "Instalado");
-        avisoTela(res.ok ? `Nº ${o.numero}: entregue (Instalado).` : res.erro || "Não deu certo, tente de novo.", res.ok);
+        if (!res.ok) { avisoTela(res.erro || "Não deu certo, tente de novo.", false); return desenharPainel(); }
+        // Entregou e ainda falta receber: já abre o recibo do restante
+        if (p && p.falta) return reciboDaInstalacao(o);
+        avisoTela(`Nº ${o.numero}: entregue (Instalado).`, true);
         desenharPainel();
-      }));
+      });
+      inst.title = pag && pag.falta ? "Marca como entregue e abre o recibo do restante" : "Marca como entregue";
+      acoes.appendChild(inst);
+    }
+    if (pag && pag.falta) {
+      const rec = botao(pag.recebido ? "Recibo do restante" : "Fazer recibo", "btn btn--linha", () => reciboDaInstalacao(o));
+      rec.setAttribute("aria-label", `${rec.textContent}: ${o.numero || ""} (${o.cliente || "sem nome"})`);
+      acoes.appendChild(rec);
     }
     acoes.appendChild(botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
-    li.append(topo, cliente, info, campoInstalacao(o), acoes);
+    const caixaInst = campoInstalacao(o);
+    caixaInst.insertBefore(pagamento, caixaInst.children[1]);
+    li.append(topo, cliente, info, caixaInst, acoes);
     return li;
   }
   let semDataAberto = false;
@@ -1405,7 +1439,8 @@
     porDia.forEach((itens, data) => {
       const d = diasAte(data);
       const titulo = d === 0 ? `Hoje · ${diaCurto(data)}` : d === 1 ? `Amanhã · ${diaCurto(data)}` : diaCurto(data);
-      const sec = blocoDia(titulo, reais.format(somaTotais(itens)), d === 0 ? "agenda__dia--hoje" : "", itens);
+      const falta = faltaReceber(itens);
+      const sec = blocoDia(titulo, `${reais.format(somaTotais(itens))}${falta ? ` · receber no dia ${reais.format(falta)}` : ""}`, d === 0 ? "agenda__dia--hoje" : "", itens);
       const periodos = document.createElement("div");
       periodos.className = "agenda__periodos";
       [["manha", "Manhã"], ["tarde", "Tarde"]].forEach(([chave, nome]) => {
@@ -1445,6 +1480,13 @@
       secSem.appendChild(botao(semDataAberto ? "Mostrar menos" : `Mostrar mais ${semData.length - max}`, "link-botao", () => { semDataAberto = !semDataAberto; desenharPainel(); }));
     }
     agenda.replaceChildren(...blocos, secSem);
+    // Recibos que ainda não foram lidos: lê (uma vez) e redesenha com o que falta receber
+    const porLer = docs.filter(naoEntregue).filter(recibosPorLer);
+    if (porLer.length && !lendoRecibos) {
+      lendoRecibos = true;
+      buscarRecibosQueFaltam(porLer).then((leu) => { lendoRecibos = false; if (leu && telaAtual === "painel") desenharPainel(); })
+        .catch(() => { lendoRecibos = false; });
+    }
   }
 
   // Topo da Produção: o que é o mês escolhido, aviso dos pedidos de outros meses ainda abertos e o relatório
