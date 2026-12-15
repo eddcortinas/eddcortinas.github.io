@@ -18,6 +18,10 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
   no metadado `pr` (não mexe em `a`); `GET /orcamentos` devolve `pronto`; `POST /orcamentos` mantém o `pr`.
   Sem essa rota, o gerador guarda a data só no aparelho (localStorage `edd-orcamento-pronto`) e avisa.
 
+- **Instalação na Produção (dez/2026):** `POST /orcamentos/instalacao` (`{ id, instalacao: "AAAA-MM-DD" | "", periodo: "manha" | "tarde" | "" }`)
+  guarda o dia no metadado `in` e o período no `ip` (não mexe em `a`); `GET /orcamentos` devolve `instalacao` e `periodo`;
+  `POST /orcamentos` mantém os dois. Sem essa rota, o gerador guarda só no aparelho (localStorage `edd-orcamento-instalacao`) e avisa.
+
 - **Salvamento e numeração (dez/2026):** contador por mês e tipo (`cfg:seq:ORC 12/26-`), porque a lista do KV
   leva até 1 minuto para mostrar um documento novo e dois salvos em seguida ganhavam o mesmo número.
   `POST /orcamentos/renumerar` agora só renumera **orçamentos**: pedidos (tipo Pedido ou status Aprovado, Em produção,

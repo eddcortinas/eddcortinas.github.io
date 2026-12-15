@@ -6,7 +6,8 @@
    - Painel "Produção": pedidos por etapa (a produzir, em produção, pronto e instalado), com a data
      em que cada pedido fica pronto (A produzir e Em produção) e os atrasados em vermelho. Separada por
      mês (pela data do pedido), com "Todos os meses" (visão geral por mês) e o relatório em PDF e planilha
-     (js/prod-relatorio.js)
+     (js/prod-relatorio.js). Dentro dela, a parte "Instalação": agenda dos pedidos não entregues com o dia
+     e o período (manhã ou tarde) da instalação, e os que ainda estão sem data (js/orcamento.js: mudarInstalacao)
    - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
        parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
@@ -48,6 +49,7 @@
   let mesPainel = "";      // "2026-11" (o mês dos cartões e do destaque no gráfico)
   let mesProducao = "";    // mês da aba Produção ("2026-11") ou TODOS_MESES; "" = o mês de hoje
   const TODOS_MESES = "todos";
+  let vistaProducao = "etapas"; // parte da Produção: "etapas" (quadro) ou "instalacao" (agenda)
   let donoPainel = "";     // "" = todos
   let mesesPainel = [];    // meses que aparecem na escolha de mês
   let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
@@ -254,6 +256,8 @@
   function desenharPainel() {
     sincronizarAbas();
     montarFiltros();
+    // Na Instalação a agenda junta todos os meses: a escolha do mês some
+    document.querySelector("#campo-painel-mes").hidden = aba === "producao" && vistaProducao === "instalacao";
     const docs = docsDoPainel();
     desenharCabeca(docs);
     if (aba === "comercial") {
@@ -402,6 +406,11 @@
       resumo.replaceChildren(atual ? `Em ${mesTexto}, até agora: ` : `Em ${mesTexto}: `,
         forte(plural(n.orc.qtd, "orçamento", "orçamentos")), ", ", forte(plural(n.ped.qtd, "pedido", "pedidos")),
         " e ", forte(plural(n.conv.qtd, "orçamento convertido", "orçamentos convertidos")), ".");
+    } else if (aba === "producao" && vistaProducao === "instalacao") {
+      const n = numerosInstalacao(docs);
+      resumo.replaceChildren("Instalações: ", forte(`${n.hoje.length} hoje`), ", ", forte(`${n.semana.length} nos próximos 7 dias`), " e ",
+        forte(plural(n.prontosSemData.length, "pronto sem data", "prontos sem data")), ".");
+      if (n.atrasadas.length) resumo.append(" ", forte(plural(n.atrasadas.length, "instalação atrasada", "instalações atrasadas")), ".");
     } else if (aba === "producao") {
       const mes = mesProducao === TODOS_MESES ? "" : mesProducao;
       const [aProduzir, emProducao, prontos] = contarEtapas(docsDaProducao(docs, mes), mes);
@@ -1026,6 +1035,7 @@
       li.appendChild(antigo);
     }
     if (comPrazo) li.appendChild(campoPronto(o, li));
+    if (o.status === "Pronto") li.appendChild(campoInstalacao(o));
     li.appendChild(acoes);
     return li;
   }
@@ -1071,6 +1081,15 @@
     return caixa;
   }
   function desenharProducao(docs) {
+    const naInstalacao = vistaProducao === "instalacao";
+    document.querySelectorAll("#producao-subabas [data-vista]").forEach((b) => {
+      const sim = b.dataset.vista === vistaProducao;
+      b.setAttribute("aria-selected", String(sim));
+      b.tabIndex = sim ? 0 : -1;
+    });
+    document.querySelector("#producao-etapas").hidden = naInstalacao;
+    document.querySelector("#producao-instalacao").hidden = !naInstalacao;
+    if (naInstalacao) return desenharInstalacao(docs);
     const caixaKpis = document.querySelector("#kpis-producao");
     const quadro = document.querySelector("#quadro-producao");
     const barra = document.querySelector("#producao-barra");
@@ -1173,6 +1192,259 @@
     });
     caixaKpis.replaceChildren(...cartoes);
     quadro.replaceChildren(...colunas);
+  }
+
+
+  /* ---------- Produção › Instalação: dia e período (manhã ou tarde) de cada instalação ---------- */
+  const caixaSubabas = document.querySelector("#producao-subabas");
+  caixaSubabas.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-vista]");
+    if (!b || b.dataset.vista === vistaProducao) return;
+    vistaProducao = b.dataset.vista;
+    desenharPainel();
+  });
+  caixaSubabas.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    vistaProducao = vistaProducao === "etapas" ? "instalacao" : "etapas";
+    desenharPainel();
+    caixaSubabas.querySelector(`[data-vista="${vistaProducao}"]`).focus();
+  });
+  const NOME_PERIODO = { manha: "manhã", tarde: "tarde" };
+  // Pedidos ainda não entregues (A produzir, Em produção e Pronto para instalar), de todos os meses
+  const naoEntregue = (o) => ETAPAS.slice(0, 3).some((e) => e.tem(o));
+  function diasAte(data) {
+    const [a, m, d] = data.split("-").map(Number);
+    const [ah, mh, dh] = hoje().split("-").map(Number);
+    return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(ah, mh - 1, dh)) / 864e5);
+  }
+  function diaCurto(data) {
+    const [a, m, d] = data.split("-").map(Number);
+    return `${DIAS_SEMANA[new Date(a, m - 1, d).getDay()]}, ${doisDigitos(d)}/${doisDigitos(m)}`;
+  }
+  function textoInstalacao(o) {
+    if (!o.instalacao) return { texto: "Sem data de instalação", classe: "" };
+    const n = diasAte(o.instalacao);
+    const periodo = o.periodo ? ` · ${NOME_PERIODO[o.periodo]}` : "";
+    const quando = n === 0 ? "hoje" : n === 1 ? "amanhã" : diaCurto(o.instalacao);
+    if (n < 0 && o.status !== "Instalado") return { texto: `Instalação atrasada (era ${diaCurto(o.instalacao)}${periodo})`, classe: "prazo--atrasado" };
+    if (o.status === "Instalado") return { texto: `Instalado ${diaCurto(o.instalacao)}${periodo}`, classe: "prazo--ok" };
+    return { texto: `Instalação ${quando}${periodo}`, classe: n === 0 ? "prazo--hoje" : n <= 2 ? "prazo--perto" : "prazo--ok" };
+  }
+  function numerosInstalacao(docs) {
+    const abertos = docs.filter(naoEntregue);
+    const agendados = abertos.filter((o) => o.instalacao);
+    const semData = abertos.filter((o) => !o.instalacao);
+    const n = (o) => diasAte(o.instalacao);
+    return {
+      agendados, semData,
+      atrasadas: agendados.filter((o) => n(o) < 0),
+      hoje: agendados.filter((o) => n(o) === 0),
+      amanha: agendados.filter((o) => n(o) === 1),
+      semana: agendados.filter((o) => n(o) >= 0 && n(o) <= 7),
+      prontosSemData: semData.filter((o) => o.status === "Pronto"),
+    };
+  }
+  // Campo "Instalação": dia e período, que salvam na hora
+  function campoInstalacao(o) {
+    const caixa = document.createElement("div");
+    caixa.className = "ficha__prazo ficha__instalacao";
+    const aviso = document.createElement("span");
+    const t = textoInstalacao(o);
+    aviso.className = `prazo ${t.classe}`;
+    aviso.textContent = t.texto;
+    const rotulo = document.createElement("label");
+    rotulo.className = "ficha__data";
+    const txt = document.createElement("span");
+    txt.textContent = "Instalação";
+    const campo = document.createElement("input");
+    campo.type = "date";
+    campo.value = o.instalacao || "";
+    campo.setAttribute("aria-label", `Dia da instalação: ${o.numero || ""} (${o.cliente || "sem nome"})`);
+    rotulo.append(txt, campo);
+    const linhaPeriodo = document.createElement("label");
+    linhaPeriodo.className = "ficha__data";
+    const txtP = document.createElement("span");
+    txtP.textContent = "Período";
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", `Período da instalação: ${o.numero || ""} (${o.cliente || "sem nome"})`);
+    sel.append(new Option("Escolher", ""), new Option("Manhã", "manha"), new Option("Tarde", "tarde"));
+    sel.value = o.periodo || "";
+    sel.disabled = !o.instalacao;
+    linhaPeriodo.append(txtP, sel);
+    const salvar = async () => {
+      const data = campo.value;
+      const periodo = data ? sel.value : "";
+      if (data === (o.instalacao || "") && periodo === (o.periodo || "")) return;
+      campo.disabled = sel.disabled = true;
+      const res = await mudarInstalacao(o, data, periodo);
+      campo.disabled = false;
+      sel.disabled = !o.instalacao;
+      if (!res.ok) {
+        campo.value = o.instalacao || "";
+        sel.value = o.periodo || "";
+        return avisoTela(res.erro, false);
+      }
+      const nome = `Nº ${o.numero}`;
+      avisoTela(data
+        ? `${nome}: instalação ${diaCurto(data).replace(/^\w+, /, "")}${periodo ? ` de ${NOME_PERIODO[periodo]}` : " (falta escolher manhã ou tarde)"}.${res.local ? " (Guardado só neste aparelho por enquanto.)" : ""}`
+        : `${nome}: data de instalação apagada.`, true);
+      desenharPainel();
+    };
+    campo.addEventListener("change", salvar);
+    sel.addEventListener("change", salvar);
+    caixa.append(aviso, rotulo, linhaPeriodo);
+    return caixa;
+  }
+  // Pedido na agenda: nº, cliente, valor, etapa, o campo da instalação e "Instalado"
+  function fichaInstalacao(o) {
+    const li = document.createElement("li");
+    const t = textoInstalacao(o);
+    li.className = `ficha${fichasAbertas.has(o.id) ? " ficha--aberta" : ""}${t.classe === "prazo--atrasado" ? " ficha--atrasada" : ""}`;
+    li.addEventListener("click", (ev) => {
+      if (!telaEstreita.matches || ev.target.closest("select, input, button, label, a")) return;
+      const aberta = li.classList.toggle("ficha--aberta");
+      if (aberta) fichasAbertas.add(o.id); else fichasAbertas.delete(o.id);
+    });
+    const topo = document.createElement("div");
+    topo.className = "ficha__topo";
+    const valor = document.createElement("span");
+    valor.className = "ficha__valor";
+    valor.textContent = reais.format(o.total || 0);
+    topo.append(etiquetaDoc(o), valor);
+    const cliente = document.createElement("span");
+    cliente.className = "ficha__cliente";
+    cliente.textContent = o.cliente || "sem nome";
+    const info = document.createElement("span");
+    info.className = "ficha__info";
+    const etapa = ETAPAS.find((e) => e.tem(o));
+    info.append([o.bairro, o.dono && o.dono !== usuarioAtual ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · "), " ", etiquetaStatus(etapa ? etapa.status : o.status));
+    const acoes = document.createElement("div");
+    acoes.className = "ficha__acoes";
+    if (o.status === "Pronto") {
+      acoes.appendChild(botao("Instalado", "btn", async (ev) => {
+        ev.currentTarget.disabled = true;
+        const res = await mudarStatus(o, "Instalado");
+        avisoTela(res.ok ? `Nº ${o.numero}: entregue (Instalado).` : res.erro || "Não deu certo, tente de novo.", res.ok);
+        desenharPainel();
+      }));
+    }
+    acoes.appendChild(botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
+    li.append(topo, cliente, info, campoInstalacao(o), acoes);
+    return li;
+  }
+  let semDataAberto = false;
+  function desenharInstalacao(docs) {
+    const caixaKpis = document.querySelector("#kpis-instalacao");
+    const agenda = document.querySelector("#agenda-instalacao");
+    if (!salvosCarregados) {
+      caixaKpis.replaceChildren();
+      agenda.replaceChildren(paragrafo("grafico__vazio", "Carregando..."));
+      return;
+    }
+    const n = numerosInstalacao(docs);
+    const cartao = (nome, lista, classe, sub) => {
+      const c = document.createElement("article");
+      c.className = `kpi kpi--etapa ${classe}`;
+      const topo = document.createElement("div");
+      topo.className = "kpi__topo";
+      const h2 = document.createElement("h2");
+      h2.textContent = nome;
+      topo.appendChild(h2);
+      const v = document.createElement("strong");
+      v.className = "kpi__valor";
+      v.textContent = String(lista.length);
+      const s = document.createElement("span");
+      s.className = "kpi__sub";
+      s.textContent = sub;
+      c.append(topo, v, s);
+      return c;
+    };
+    const turnos = (l) => {
+      const m = l.filter((o) => o.periodo === "manha").length, t = l.filter((o) => o.periodo === "tarde").length;
+      return l.length ? `${m} de manhã · ${t} à tarde` : "Nenhuma";
+    };
+    caixaKpis.replaceChildren(
+      cartao("Hoje", n.hoje, "etapa-3", turnos(n.hoje)),
+      cartao("Amanhã", n.amanha, "etapa-2", turnos(n.amanha)),
+      cartao("Próximos 7 dias", n.semana, "etapa-1", n.semana.length ? reais.format(somaTotais(n.semana)) : "Nenhuma"),
+      cartao("Prontos sem data", n.prontosSemData, "etapa-4", n.prontosSemData.length ? "Falta agendar" : "Todos agendados"),
+    );
+    // Agenda: um bloco por dia, com Manhã e Tarde lado a lado (os atrasados primeiro, num bloco só)
+    const porDia = new Map();
+    n.agendados.filter((o) => diasAte(o.instalacao) >= 0).sort((a, b) => a.instalacao.localeCompare(b.instalacao))
+      .forEach((o) => { if (!porDia.has(o.instalacao)) porDia.set(o.instalacao, []); porDia.get(o.instalacao).push(o); });
+    const blocos = [];
+    const lista = (itens, vazio) => {
+      const ul = document.createElement("ul");
+      ul.className = "coluna__lista";
+      itens.sort((a, b) => String(a.cliente || "").localeCompare(String(b.cliente || ""), "pt-BR")).forEach((o) => ul.appendChild(fichaInstalacao(o)));
+      if (!itens.length) ul.appendChild(itemVazio(vazio));
+      return ul;
+    };
+    const blocoDia = (titulo, sub, classe, itens) => {
+      const sec = document.createElement("section");
+      sec.className = `agenda__dia ${classe}`;
+      sec.setAttribute("aria-label", titulo);
+      const cab = document.createElement("div");
+      cab.className = "coluna__topo";
+      const h3 = document.createElement("h3");
+      h3.textContent = titulo;
+      const qtd = document.createElement("span");
+      qtd.className = "coluna__qtd";
+      qtd.textContent = String(itens.length);
+      cab.append(h3, qtd);
+      sec.append(cab, paragrafo("coluna__soma", sub));
+      return sec;
+    };
+    if (n.atrasadas.length) {
+      const sec = blocoDia("Atrasadas", "Dia já passou e o pedido ainda não foi entregue: marque Instalado ou escolha outro dia.", "agenda__dia--atrasado", n.atrasadas);
+      sec.appendChild(lista(n.atrasadas.slice().sort((a, b) => a.instalacao.localeCompare(b.instalacao)), ""));
+      blocos.push(sec);
+    }
+    porDia.forEach((itens, data) => {
+      const d = diasAte(data);
+      const titulo = d === 0 ? `Hoje · ${diaCurto(data)}` : d === 1 ? `Amanhã · ${diaCurto(data)}` : diaCurto(data);
+      const sec = blocoDia(titulo, reais.format(somaTotais(itens)), d === 0 ? "agenda__dia--hoje" : "", itens);
+      const periodos = document.createElement("div");
+      periodos.className = "agenda__periodos";
+      [["manha", "Manhã"], ["tarde", "Tarde"]].forEach(([chave, nome]) => {
+        const col = document.createElement("div");
+        col.className = "agenda__periodo";
+        const h4 = document.createElement("h4");
+        h4.textContent = nome;
+        col.append(h4, lista(itens.filter((o) => o.periodo === chave), nome === "Manhã" ? "Manhã livre" : "Tarde livre"));
+        periodos.appendChild(col);
+      });
+      const semPeriodo = itens.filter((o) => !o.periodo);
+      if (semPeriodo.length) {
+        const col = document.createElement("div");
+        col.className = "agenda__periodo agenda__periodo--sem";
+        const h4 = document.createElement("h4");
+        h4.textContent = "Falta escolher manhã ou tarde";
+        col.append(h4, lista(semPeriodo, ""));
+        periodos.appendChild(col);
+      }
+      sec.appendChild(periodos);
+      blocos.push(sec);
+    });
+    if (!blocos.length) blocos.push(paragrafo("grafico__vazio", "Nenhuma instalação agendada. Escolha o dia nos pedidos abaixo."));
+    // Sem data: primeiro os prontos, depois os em produção e a produzir
+    const ordem = (o) => (o.status === "Pronto" ? 0 : o.status === "Em produção" ? 1 : 2);
+    const semData = n.semData.slice().sort((a, b) => ordem(a) - ordem(b) || dataDoc(a).localeCompare(dataDoc(b)));
+    const max = telaEstreita.matches ? 4 : 8;
+    const secSem = blocoDia("Sem data de instalação", n.prontosSemData.length
+      ? `${plural(n.prontosSemData.length, "pronto esperando", "prontos esperando")} data; depois os que ainda estão em produção.`
+      : "Os pedidos em produção também podem ser agendados.", "agenda__dia--sem", semData);
+    const ulSem = document.createElement("ul");
+    ulSem.className = "coluna__lista agenda__grade";
+    ulSem.replaceChildren(...(semDataAberto ? semData : semData.slice(0, max)).map(fichaInstalacao));
+    if (!semData.length) ulSem.appendChild(itemVazio("Todos os pedidos têm data de instalação."));
+    secSem.appendChild(ulSem);
+    if (semData.length > max) {
+      secSem.appendChild(botao(semDataAberto ? "Mostrar menos" : `Mostrar mais ${semData.length - max}`, "link-botao", () => { semDataAberto = !semDataAberto; desenharPainel(); }));
+    }
+    agenda.replaceChildren(...blocos, secSem);
   }
 
   // Topo da Produção: o que é o mês escolhido, aviso dos pedidos de outros meses ainda abertos e o relatório
