@@ -76,6 +76,18 @@
 .fin-form__botoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 .fin-form__excluir { margin-right: auto; color: var(--vermelho); text-decoration-color: var(--vermelho); }
 .fin-form__excluir[data-confirmar] { font-weight: 800; }
+/* Lucro do pedido: venda, custo, o que sobrou e a % (conta a pagar ligada a um pedido) */
+.fin-form > .fin-lucro { margin: 0 0 12px; }
+.fin-lucro { padding: 12px 14px; border-radius: 12px; border: 1px solid #bfdcc6; background: #f3faf4; }
+.fin-lucro__titulo { margin: 0 0 6px; font-weight: 800; font-size: .88rem; color: var(--grafite); }
+.fin-lucro__linha { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; font-size: .92rem; }
+.fin-lucro__linha strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-lucro__sobra { margin-top: 4px; padding-top: 7px; border-top: 1px solid #bfdcc6; }
+.fin-lucro__sobra strong, .fin-lucro__pct strong { color: var(--verde, #1f6b33); font-size: 1.05rem; }
+.fin-lucro__nota { margin: 6px 0 0; font-size: .8rem; color: var(--suave); }
+.fin-lucro--negativo { border-color: #e9c3bb; background: #fffaf8; }
+.fin-lucro--negativo .fin-lucro__sobra { border-top-color: #e9c3bb; }
+.fin-lucro--negativo .fin-lucro__sobra strong, .fin-lucro--negativo .fin-lucro__pct strong { color: var(--vermelho); }
 /* Importar OFX: passos, escolher arquivo e a conferência */
 .fin__ofx-inicio h2, .fin__ofx-conferir h2 { font-size: 1.22rem; color: var(--grafite); }
 .fin__passos { margin: 10px 0 16px; padding-left: 1.3rem; color: var(--suave); font-size: .92rem; line-height: 1.55; }
