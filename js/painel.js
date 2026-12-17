@@ -7,7 +7,7 @@
      em que cada pedido fica pronto (A produzir e Em produção) e os atrasados em vermelho. Separada por
      mês (pela data do pedido), com "Todos os meses" (visão geral por mês) e o relatório em PDF e planilha
      (js/prod-relatorio.js). Dentro dela, a parte "Instalação": agenda dos pedidos não entregues com o dia
-     e o período (manhã ou tarde) da instalação, e os que ainda estão sem data (js/orcamento.js: mudarInstalacao)
+     e o período (manhã ou tarde) da instalação, o nome do montador, e os que ainda estão sem data (js/orcamento.js: mudarInstalacao)
    - Outras abas do painel (ex.: Financeiro) entram por window.painelAbas.nome =
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
        parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
@@ -1225,7 +1225,7 @@
   function textoInstalacao(o) {
     if (!o.instalacao) return { texto: "Sem data de instalação", classe: "" };
     const n = diasAte(o.instalacao);
-    const periodo = o.periodo ? ` · ${NOME_PERIODO[o.periodo]}` : "";
+    const periodo = (o.periodo ? ` · ${NOME_PERIODO[o.periodo]}` : "") + (o.montador ? ` · ${o.montador}` : "");
     const quando = n === 0 ? "hoje" : n === 1 ? "amanhã" : diaCurto(o.instalacao);
     if (n < 0 && o.status !== "Instalado") return { texto: `Instalação atrasada (era ${diaCurto(o.instalacao)}${periodo})`, classe: "prazo--atrasado" };
     if (o.status === "Instalado") return { texto: `Instalado ${diaCurto(o.instalacao)}${periodo}`, classe: "prazo--ok" };
@@ -1245,7 +1245,23 @@
       prontosSemData: semData.filter((o) => o.status === "Pronto"),
     };
   }
-  // Campo "Instalação": dia e período, que salvam na hora
+  // Nomes de montadores já usados (sugestões do campo Montador)
+  function listaMontadores() {
+    let dl = document.querySelector("#lista-montadores");
+    if (!dl) {
+      dl = document.createElement("datalist");
+      dl.id = "lista-montadores";
+      document.body.appendChild(dl);
+    }
+    const nomes = [...new Set((typeof orcamentosSalvos !== "undefined" ? orcamentosSalvos : []).map((o) => o.montador).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+    if (dl.dataset.chave !== nomes.join("|")) {
+      dl.replaceChildren(...nomes.map((n) => new Option(n)));
+      dl.dataset.chave = nomes.join("|");
+    }
+    return dl.id;
+  }
+  // Campo "Instalação": dia, período e montador, que salvam na hora
   function campoInstalacao(o) {
     const caixa = document.createElement("div");
     caixa.className = "ficha__prazo ficha__instalacao";
@@ -1272,28 +1288,50 @@
     sel.value = o.periodo || "";
     sel.disabled = !o.instalacao;
     linhaPeriodo.append(txtP, sel);
+    const linhaMontador = document.createElement("label");
+    linhaMontador.className = "ficha__data";
+    const txtM = document.createElement("span");
+    txtM.textContent = "Montador";
+    const montador = document.createElement("input");
+    montador.type = "text";
+    montador.maxLength = 40;
+    montador.placeholder = "Nome de quem monta";
+    montador.autocomplete = "off";
+    montador.value = o.montador || "";
+    montador.setAttribute("list", listaMontadores());
+    montador.setAttribute("aria-label", `Montador: ${o.numero || ""} (${o.cliente || "sem nome"})`);
+    // Enter salva (no celular, o "ir" do teclado também)
+    montador.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); montador.blur(); } });
+    linhaMontador.append(txtM, montador);
     const salvar = async () => {
       const data = campo.value;
       const periodo = data ? sel.value : "";
-      if (data === (o.instalacao || "") && periodo === (o.periodo || "")) return;
-      campo.disabled = sel.disabled = true;
-      const res = await mudarInstalacao(o, data, periodo);
-      campo.disabled = false;
+      const quem = montador.value.replace(/\s+/g, " ").trim().slice(0, 40);
+      if (data === (o.instalacao || "") && periodo === (o.periodo || "") && quem === (o.montador || "")) return;
+      const soMontador = data === (o.instalacao || "") && periodo === (o.periodo || "");
+      campo.disabled = sel.disabled = montador.disabled = true;
+      const res = await mudarInstalacao(o, data, periodo, quem);
+      campo.disabled = montador.disabled = false;
       sel.disabled = !o.instalacao;
       if (!res.ok) {
         campo.value = o.instalacao || "";
         sel.value = o.periodo || "";
+        montador.value = o.montador || "";
         return avisoTela(res.erro, false);
       }
       const nome = `Nº ${o.numero}`;
-      avisoTela(data
-        ? `${nome}: instalação ${diaCurto(data).replace(/^\w+, /, "")}${periodo ? ` de ${NOME_PERIODO[periodo]}` : " (falta escolher manhã ou tarde)"}.${res.local ? " (Guardado só neste aparelho por enquanto.)" : ""}`
-        : `${nome}: data de instalação apagada.`, true);
+      const local = res.local ? " (Guardado só neste aparelho por enquanto.)" : "";
+      avisoTela(soMontador
+        ? (quem ? `${nome}: montador ${quem}.${local}` : `${nome}: montador apagado.`)
+        : data
+          ? `${nome}: instalação ${diaCurto(data).replace(/^\w+, /, "")}${periodo ? ` de ${NOME_PERIODO[periodo]}` : " (falta escolher manhã ou tarde)"}${quem ? ` com ${quem}` : ""}.${local}`
+          : `${nome}: data de instalação apagada.`, true);
       desenharPainel();
     };
     campo.addEventListener("change", salvar);
     sel.addEventListener("change", salvar);
-    caixa.append(aviso, rotulo, linhaPeriodo);
+    montador.addEventListener("change", salvar);
+    caixa.append(aviso, rotulo, linhaPeriodo, linhaMontador);
     return caixa;
   }
   /* Pagamento do pedido (dos recibos guardados nele): quanto já pagou e quanto falta.

@@ -374,7 +374,7 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(o.instalacao || "") || o.status === "Instalado") return "";
     const periodo = o.periodo === "manha" ? " de manhã" : o.periodo === "tarde" ? " à tarde" : "";
     const dia = o.instalacao === hoje() ? "hoje" : `${o.instalacao.slice(8, 10)}/${o.instalacao.slice(5, 7)}`;
-    return ` · instala ${dia}${periodo}`;
+    return ` · instala ${dia}${periodo}${o.montador ? ` com ${o.montador}` : ""}`;
   }
   // Pedido com saldo: situação, cliente, nº e quanto já pagou, quanto falta e "Recebi" (abre o pedido no recibo)
   function linhaPedido({ o, recebido, falta }) {
