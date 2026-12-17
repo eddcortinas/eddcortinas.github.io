@@ -75,6 +75,8 @@ let chaveRascunho = CHAVE_RASCUNHO;
    O próximo número vem do servidor, que enxerga os documentos de todos os usuários. */
 const PREFIXO_NUMERO = { "Orçamento": "ORC", "Pedido": "PED" };
 const RE_NUMERO = /^(ORC|PED) (\d{2})\/(\d{2})-(\d+)$/;
+// Número de orçamento: o novo (ORC 12/26-005) ou um antigo, só com algarismos
+const RE_NUMERO_ORC = /^(ORC \d{2}\/\d{2}-\d+|\d+)$/;
 function baseNumero(tipo, data) {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(data || "") ? data : hoje();
   return `${PREFIXO_NUMERO[tipo === "Pedido" ? "Pedido" : "Orçamento"]} ${d.slice(5, 7)}/${d.slice(2, 4)}-`;
@@ -758,6 +760,7 @@ function textoPagamentoPadrao(total) {
 function atualizarDatas(t) {
   const ehPedido = form.tipo.value === "Pedido";
   document.querySelector("#campo-validade").hidden = ehPedido;
+  document.querySelector("#campo-origem").hidden = !ehPedido;
   if (form.data.value && !form.validade.value) form.validade.value = somarDias(form.data.value, VALIDADE_DIAS);
 
   const maiorPrazo = Math.max(0, ...t.itens.map((i) => (MODELOS[i.dados.modelo] || {}).prazo || 0));
@@ -818,6 +821,8 @@ function limparFormulario() {
   form.idServidor.value = "";
   form.clienteSalvo.value = "";
   form.numeroSalvo.value = "";
+  form.tipoSalvo.value = "";
+  form.convertidoEm.value = "";
   form.previsaoAuto.value = "1";
   form.pagamentoAuto.value = "1";
   form.recibos.value = "";
@@ -844,7 +849,35 @@ form.data.addEventListener("change", () => {
   sugerirNumero();
 });
 // Trocou entre orçamento e pedido: cada um tem a sua sequência
-form.tipo.addEventListener("change", () => sugerirNumero());
+form.tipo.addEventListener("change", () => {
+  marcarConversao();
+  sugerirNumero();
+});
+/* Orçamento salvo que virou pedido: guarda o nº do orçamento ("Veio do orçamento nº") e o dia.
+   Ao salvar, o pedido conta como orçamento convertido no painel (no mês do orçamento). */
+function marcarConversao() {
+  const eraOrcamento = form.idServidor.value && form.tipoSalvo.value !== "Pedido" && RE_NUMERO_ORC.test(form.numeroSalvo.value.trim());
+  if (form.tipo.value === "Pedido") {
+    if (eraOrcamento && !form.orcamentoOrigem.value.trim()) {
+      form.orcamentoOrigem.value = form.numeroSalvo.value.trim();
+      form.convertidoEm.value = hoje();
+      aviso(`Orçamento nº ${form.orcamentoOrigem.value} virando pedido. Clique em "Salvar": ele ganha o número de pedido ` +
+        `e fica registrado como orçamento convertido.`);
+    }
+  } else if (eraOrcamento && form.orcamentoOrigem.value.trim() === form.numeroSalvo.value.trim()) {
+    // Desistiu antes de salvar: volta a ser só o orçamento
+    form.orcamentoOrigem.value = "";
+    form.convertidoEm.value = "";
+    aviso("");
+  }
+  atualizar();
+}
+form.orcamentoOrigem.addEventListener("change", () => {
+  form.orcamentoOrigem.value = form.orcamentoOrigem.value.trim().toUpperCase().replace(/\s+/g, " ");
+  if (form.orcamentoOrigem.value && !form.convertidoEm.value) form.convertidoEm.value = hoje();
+  if (!form.orcamentoOrigem.value) form.convertidoEm.value = "";
+  salvarRascunho();
+});
 
 /* ---------- Máscaras simples ---------- */
 form.telefone.addEventListener("input", () => {
@@ -1991,7 +2024,33 @@ function aviso(texto, cor = "#0B1D54") {
 }
 function resumoPara(dados, total) {
   const c = dados.campos || {};
-  return { numero: c.numero, tipo: c.tipo, cliente: c.cliente, bairro: c.bairro, data: c.data, total };
+  const conv = conversaoDe(c);
+  return { numero: c.numero, tipo: c.tipo, cliente: c.cliente, bairro: c.bairro, data: c.data, total, ...conv };
+}
+// Orçamento de origem de um pedido (só pedido tem): { origem: "ORC 12/26-005", convertido: "2026-12-17" }
+function conversaoDe(c) {
+  const origem = c.tipo === "Pedido" ? String(c.orcamentoOrigem || "").trim().slice(0, 20) : "";
+  return { origem, convertido: origem && /^\d{4}-\d{2}-\d{2}$/.test(c.convertidoEm || "") ? c.convertidoEm : "" };
+}
+/* Conversões feitas neste aparelho. Enquanto o servidor não guarda o orçamento de origem na lista,
+   o painel deste aparelho já conta o pedido como convertido. */
+const CHAVE_CONVERSOES = "edd-orcamento-conversoes";
+function lerConversoes() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_CONVERSOES)) || {}; } catch (e) { return {}; }
+}
+function anotarConversao(id, conv) {
+  if (!id) return;
+  const g = lerConversoes();
+  if (conv.origem) g[id] = conv; else delete g[id];
+  try { localStorage.setItem(CHAVE_CONVERSOES, JSON.stringify(g)); } catch (e) { /* sem espaço: segue sem guardar */ }
+}
+function aplicarConversoes(lista) {
+  const g = lerConversoes();
+  lista.forEach((o) => {
+    const local = o.tipo === "Pedido" && !o.origem ? g[o.id] : null;
+    o.origem = local ? local.origem : o.tipo === "Pedido" ? String(o.origem || "") : "";
+    o.convertido = local ? local.convertido || "" : o.origem ? String(o.convertido || "") : "";
+  });
 }
 
 /* Salvos há pouco. O servidor guarda na hora, mas a lista dele pode levar até 1 minuto para mostrar
@@ -2012,7 +2071,7 @@ function anotarRecente(id, campos) {
 }
 function resumoRecente(dados, total, r, novo) {
   const c = dados.campos || {};
-  const resumo = { numero: r.numero || c.numero, tipo: c.tipo === "Pedido" ? "Pedido" : "Orçamento", cliente: c.cliente, bairro: c.bairro,
+  const resumo = { numero: r.numero || c.numero, tipo: c.tipo === "Pedido" ? "Pedido" : "Orçamento", cliente: c.cliente, bairro: c.bairro, ...conversaoDe(c),
     total: Math.round((Number(total) || 0) * 100) / 100, data: c.data || "", atualizado: new Date().toISOString() };
   // (o "status" da resposta é o código HTTP, por isso o status do documento só entra no novo)
   if (novo) Object.assign(resumo, { novo: true, status: "Orçamento", dono: usuarioAtual, arquivado: false, pronto: "", instalacao: "", periodo: "", montador: "" });
@@ -2055,6 +2114,7 @@ function separarSeTrocouCliente() {
 function marcarSalvo() {
   form.clienteSalvo.value = form.cliente.value.trim();
   form.numeroSalvo.value = form.numero.value.trim();
+  form.tipoSalvo.value = form.tipo.value;
 }
 
 let ultimoSeparado = "";
@@ -2078,6 +2138,8 @@ async function salvarNoServidor({ silencioso = false } = {}) {
     return false;
   }
   anotarRecente(r.id, resumoRecente(dados, t.total, r, !idAntes));
+  anotarConversao(r.id, conversaoDe(dados.campos));
+  const convertido = form.tipo.value === "Pedido" && form.tipoSalvo.value !== "Pedido" && form.orcamentoOrigem.value.trim();
   form.idServidor.value = r.id;
   anotarRecibosSalvos(r.id, recibosDaTela());
   carregarClientes(); // cliente novo entra no cadastro
@@ -2089,7 +2151,9 @@ async function salvarNoServidor({ silencioso = false } = {}) {
   ultimoSeparado = clienteAntigo;
   if (!silencioso) aviso(clienteAntigo
     ? `Cliente diferente: salvo como ${form.tipo.value.toLowerCase()} novo nº ${form.numero.value}. O de ${clienteAntigo} continua salvo em "Meus orçamentos".`
-    : `${form.tipo.value} nº ${form.numero.value} salvo. Ele aparece em "Meus orçamentos" em qualquer aparelho.`);
+    : convertido
+      ? `Orçamento nº ${form.orcamentoOrigem.value.trim()} convertido em pedido nº ${form.numero.value}. No painel ele conta como orçamento convertido.`
+      : `${form.tipo.value} nº ${form.numero.value} salvo. Ele aparece em "Meus orçamentos" em qualquer aparelho.`);
   return true;
 }
 document.querySelector("#salvar").addEventListener("click", async (e) => {
@@ -2203,7 +2267,7 @@ function desenharLista() {
     valor.textContent = reais.format(o.total || 0);
     const info = document.createElement("span");
     info.className = "salvos__info";
-    info.textContent = [o.bairro, o.data ? `de ${dataBR(o.data)}` : "", `alterado em ${dataBR(String(o.atualizado || "").slice(0, 10))}`, o.dono !== usuarioAtual && o.dono ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · ");
+    info.textContent = [o.origem ? `convertido do orçamento ${o.origem}` : "", o.bairro, o.data ? `de ${dataBR(o.data)}` : "", `alterado em ${dataBR(String(o.atualizado || "").slice(0, 10))}`, o.dono !== usuarioAtual && o.dono ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · ");
 
     const acoes = document.createElement("div");
     acoes.className = "salvos__acoes";
@@ -2382,6 +2446,7 @@ async function buscarSalvos() {
   if (!r.ok || !Array.isArray(r.orcamentos)) return { ok: false, erro: r.erro || "Não foi possível carregar a lista." };
   orcamentosSalvos = r.orcamentos;
   aplicarRecentes(orcamentosSalvos);
+  aplicarConversoes(orcamentosSalvos);
   resumoPorId = new Map(orcamentosSalvos.map((o) => [o.id, o]));
   aplicarDatasGuardadas(orcamentosSalvos);
   aplicarProntosLocais(orcamentosSalvos);
@@ -2750,6 +2815,9 @@ async function copiarSalvo(id) {
   form.numero.value = "";
   // Os recibos são do original: a cópia começa sem nenhum recebido
   form.recibos.value = "";
+  // A cópia é um documento novo: não veio de orçamento nenhum
+  form.orcamentoOrigem.value = "";
+  form.convertidoEm.value = "";
   form.data.value = hoje();
   form.validade.value = somarDias(form.data.value, VALIDADE_DIAS);
   form.previsao.value = "";

@@ -231,12 +231,23 @@
   }
   // "Novembro" no ano de hoje; "Novembro de 2025" em outro ano
   const rotuloMes = (mes) => (mes.slice(0, 4) === mesHoje().slice(0, 4) ? nomeMes(mes).replace(/ de \d{4}$/, "") : nomeMes(mes));
-  // Documentos de um mês: pedidos, orçamentos ou orçamentos convertidos (aprovados)
+  /* Mês do orçamento que virou pedido: o do número do orçamento (ORC 11/26-004 = novembro);
+     número antigo, sem mês: o dia em que virou pedido; sem isso, o mês do pedido */
+  function mesDoOrcamento(o) {
+    const m = RE_NUMERO.exec(o.origem || "");
+    if (m) return `20${m[3]}-${m[2]}`;
+    if (/^\d{4}-\d{2}/.test(o.convertido || "")) return o.convertido.slice(0, 7);
+    return mesDe(o);
+  }
+  const virouPedido = (o) => o.tipo === "Pedido" && !!o.origem;
+  // Documentos de um mês: pedidos, orçamentos ou orçamentos convertidos.
+  // Convertido: orçamento aprovado (status) ou orçamento que virou pedido (conta no mês do orçamento)
   function docsDaLista(docs, mes, chave) {
     const doMes = docs.filter((o) => mesDe(o) === mes);
     if (chave === "ped") return doMes.filter((o) => o.tipo === "Pedido");
+    const viraram = docs.filter((o) => virouPedido(o) && mesDoOrcamento(o) === mes);
     const orc = doMes.filter((o) => o.tipo !== "Pedido");
-    return chave === "conv" ? orc.filter((o) => STATUS_CONVERTIDO.includes(o.status)) : orc;
+    return (chave === "conv" ? orc.filter((o) => STATUS_CONVERTIDO.includes(o.status)) : orc).concat(viraram);
   }
   // Quantidade e valor de cada um no mês
   function numerosDoMes(docs, mes) {
@@ -548,7 +559,7 @@
       const cliente = document.createElement("span");
       cliente.className = "docs__cliente";
       cliente.textContent = o.cliente || "sem nome";
-      const info = [o.bairro, o.dono && o.dono !== usuarioAtual ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · ");
+      const info = [virouPedido(o) ? `veio do orçamento ${o.origem}` : "", o.bairro, o.dono && o.dono !== usuarioAtual ? `feito por ${o.dono}` : ""].filter(Boolean).join(" · ");
       if (info) {
         const small = document.createElement("small");
         small.textContent = info;
