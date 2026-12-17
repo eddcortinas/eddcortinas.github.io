@@ -396,7 +396,7 @@
     const t = c.tipo === "pagar" ? "Paguei" : "Recebi";
     li.append(
       seloVencimento(c, h),
-      quem(c.descricao, `Editar ${c.descricao}`, () => abrirConta({ conta: c }), [c.categoria, c.obs].filter(Boolean).join(" · ")),
+      quem(c.descricao, `Editar ${c.descricao}`, () => abrirConta({ conta: c }), [c.categoria, c.obs, textoLucroConta(c)].filter(Boolean).join(" · ")),
       criar("span", `fin-linha__valor${c.venc < h ? " fin__vencida" : ""}`, reais.format(c.valor)),
       botao(t, "btn btn--primario fin-linha__acao", () => abrirPagamento(c), `${t}: ${c.descricao}`));
     return li;
@@ -663,6 +663,66 @@
     return true;
   }
 
+  /* ---------- Lucro do pedido ----------
+     Conta a pagar ligada a um pedido do cliente (o custo daquela cortina): a ligação fica no texto da conta,
+     com o número do pedido na descrição ("Custo do PED 12/26-004 · Maria"). Venda = total do pedido;
+     custos = todas as contas a pagar com esse número; sobra = venda − custos; % = sobra ÷ venda. */
+  const docsParaLucro = () => (salvosCarregados ? orcamentosSalvos : []).filter((o) => (Number(o.total) || 0) > 0);
+  // Pedidos que aparecem na escolha: aprovados (ou do tipo Pedido), não desativados, do mais novo ao mais antigo
+  const pedidosParaEscolher = () => docsParaLucro()
+    .filter((o) => !o.arquivado && (o.tipo === "Pedido" || APROVADOS.has(o.status)))
+    .sort((a, b) => dataDoc(b).localeCompare(dataDoc(a)));
+  // "PED 12/26-004" dentro do texto, sem pegar "Pedido nº 1" em "Pedido nº 12"
+  function temRotulo(texto, rotulo) {
+    texto = String(texto || "");
+    const i = texto.indexOf(rotulo);
+    return i >= 0 && !/[0-9A-Za-z]/.test(texto.charAt(i + rotulo.length)) && (i === 0 || !/[0-9A-Za-z]/.test(texto.charAt(i - 1)));
+  }
+  const ehDoPedido = (c, rotulo) => c.tipo === "pagar" && (temRotulo(c.descricao, rotulo) || temRotulo(c.obs, rotulo));
+  function pedidoDaConta(c) {
+    if (!c || c.tipo !== "pagar") return null;
+    const achados = docsParaLucro().filter((o) => ehDoPedido(c, rotuloDoc(o)));
+    return achados.find((o) => !o.arquivado) || achados[0] || null;
+  }
+  // custo: valor desta conta (o que está sendo digitado); semId: a conta em edição, para não contar duas vezes
+  function lucroDoPedido(o, custo, semId) {
+    const est = D().estado, rotulo = rotuloDoc(o);
+    const outras = (est.carregado ? est.contas : []).filter((c) => c.id !== semId && ehDoPedido(c, rotulo));
+    const venda = centavos(Number(o.total) || 0);
+    const outros = soma(outras, (c) => c.valor);
+    const custos = centavos(outros + (Number(custo) || 0));
+    const sobra = centavos(venda - custos);
+    return { venda, outros, qtdOutras: outras.length, custos, sobra, pct: venda > 0 ? (sobra / venda) * 100 : 0 };
+  }
+  const textoPct = (pct) => `${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+  // Quadro com venda, custos e o que sobrou (atualiza enquanto digita o valor)
+  function desenharLucro(caixa, o, custo, semId) {
+    caixa.hidden = !o;
+    if (!o) return;
+    const l = lucroDoPedido(o, custo, semId);
+    const linha = (rotulo, valor, classe) => {
+      const d = criar("div", `fin-lucro__linha${classe ? ` ${classe}` : ""}`);
+      d.append(criar("span", "", rotulo), criar("strong", "", valor));
+      return d;
+    };
+    const negativo = l.sobra < 0;
+    caixa.classList.toggle("fin-lucro--negativo", negativo);
+    caixa.replaceChildren(
+      criar("p", "fin-lucro__titulo", `${rotuloDoc(o)}${o.cliente ? ` · ${o.cliente}` : ""}`),
+      linha("O cliente pagou (venda)", reais.format(l.venda)),
+      linha(l.qtdOutras ? `Custo (esta conta + ${conta(l.qtdOutras, "outra", "outras")} do pedido)` : "Custo (o que você pagou)", reais.format(l.custos)),
+      linha(negativo ? "Prejuízo" : "Sobrou (lucro)", reais.format(l.sobra), "fin-lucro__sobra"),
+      linha("Lucro sobre a venda", l.venda > 0 ? textoPct(l.pct) : "-", "fin-lucro__pct"));
+    if (l.qtdOutras) caixa.appendChild(criar("p", "fin-lucro__nota", `Já lançado antes para este pedido: ${reais.format(l.outros)}.`));
+  }
+  // Na lista do A pagar: "lucro 40% (R$ 1.200,00)"
+  function textoLucroConta(c) {
+    const o = pedidoDaConta(c);
+    if (!o) return "";
+    const l = lucroDoPedido(o, 0, "");
+    return `lucro do pedido ${l.venda > 0 ? textoPct(l.pct) : "-"} (${reais.format(l.sobra)})`;
+  }
+
   // Nova conta (tipo) ou editar (conta)
   function abrirConta({ tipo, conta: c } = {}) {
     const D_ = D();
@@ -695,6 +755,34 @@
     const erro = criar("p", "erro");
     erro.setAttribute("role", "alert");
     erro.hidden = true;
+    // Conta a pagar de um pedido (o custo da cortina): mostra quanto sobrou e a % de lucro
+    const docsPedido = pagar ? pedidosParaEscolher() : [];
+    const ligado = editar ? pedidoDaConta(c) : null;
+    if (ligado && !docsPedido.includes(ligado)) docsPedido.unshift(ligado);
+    const pedido = escolha("pedido", [{ texto: "Nenhum (despesa da loja)", valor: "" },
+      ...docsPedido.map((o) => ({ texto: `${rotuloDoc(o)} · ${o.cliente || "sem nome"} · ${reais.format(Number(o.total) || 0)}`, valor: o.id }))],
+      ligado ? ligado.id : "");
+    const caixaLucro = criar("div", "fin-lucro");
+    caixaLucro.setAttribute("aria-live", "polite");
+    const docEscolhido = () => docsPedido.find((o) => o.id === pedido.value) || null;
+    const atualizarLucro = () => desenharLucro(caixaLucro, docEscolhido(), lerNumero(valor.value) || 0, editar ? c.id : "");
+    let rotuloAntes = ligado ? rotuloDoc(ligado) : "", descAuto = "";
+    pedido.addEventListener("change", () => {
+      const o = docEscolhido();
+      // Tira o número do pedido anterior da descrição e põe o novo
+      let d = descricao.value.trim() === descAuto ? "" : descricao.value;
+      if (rotuloAntes) d = d.replace(` · ${rotuloAntes}`, "").replace(`Custo do ${rotuloAntes}`, "").replace(rotuloAntes, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
+      if (o) {
+        const r = rotuloDoc(o);
+        d = d ? `${d} · ${r}` : (descAuto = `Custo do ${r}${o.cliente ? ` · ${o.cliente}` : ""}`.slice(0, 80));
+        if (!escolheu && cats.includes("Fornecedores e materiais")) categoria.value = "Fornecedores e materiais";
+      }
+      descricao.value = d.slice(0, 80);
+      rotuloAntes = o ? rotuloDoc(o) : "";
+      atualizarLucro();
+    });
+    valor.addEventListener("input", atualizarLucro);
+    atualizarLucro();
 
     const linha1 = criar("div", "grade grade--2");
     linha1.append(campo("Valor (R$)", valor), campo(pagar ? "Vencimento" : "Data prevista", venc));
@@ -735,7 +823,8 @@
     botoes.appendChild(salvar);
 
     f.append(topoJanela(editar ? `Editar conta a ${pagar ? "pagar" : "receber"}` : `Nova conta a ${pagar ? "pagar" : "receber"}`, j),
-      campo("Descrição", descricao), linha1, linha2, marcar, linhaPago, campo("Observação (opcional)", obs), erro, botoes);
+      campo("Descrição", descricao), ...(pagar && docsPedido.length ? [campo("Pedido do cliente (para ver o lucro)", pedido)] : []),
+      linha1, caixaLucro, linha2, marcar, linhaPago, campo("Observação (opcional)", obs), erro, botoes);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       erro.hidden = true;
@@ -745,8 +834,12 @@
           : !/^\d{4}-\d{2}-\d{2}$/.test(venc.value) ? `Escolha a data ${pagar ? "do vencimento" : "prevista"}.`
             : pago.checked && !/^\d{4}-\d{2}-\d{2}$/.test(pagoEm.value) ? `Escolha a data em que foi ${pagar ? "paga" : "recebida"}.` : "";
       if (falha) { erro.textContent = falha; erro.hidden = false; return; }
+      // Ligada a um pedido: o número do pedido precisa ficar na descrição (é por ele que a conta acha o pedido)
+      let textoDesc = descricao.value.trim();
+      const o = pagar ? docEscolhido() : null;
+      if (o && !temRotulo(textoDesc, rotuloDoc(o))) { const r = ` · ${rotuloDoc(o)}`; textoDesc = textoDesc.slice(0, 80 - r.length).trim() + r; }
       const base = {
-        tipo, descricao: descricao.value.trim(), categoria: categoria.value, valor: v, obs: obs.value.trim(),
+        tipo, descricao: textoDesc, categoria: categoria.value, valor: v, obs: obs.value.trim(),
         pago: pago.checked, pagoEm: pago.checked ? pagoEm.value : "", forma: pago.checked ? forma.value : editar ? c.forma : "",
       };
       let lista;
@@ -789,9 +882,16 @@
     const ok = criar("button", "btn btn--primario", pagar ? "Confirmar pagamento" : "Confirmar recebimento");
     ok.type = "submit";
     botoes.append(botao("Cancelar", "btn btn--linha", () => j.close()), ok);
+    // Conta de um pedido: o lucro acompanha o valor pago (juros ou desconto mudam o que sobra)
+    const doPedido = pedidoDaConta(c);
+    const caixaLucro = criar("div", "fin-lucro");
+    caixaLucro.setAttribute("aria-live", "polite");
+    const atualizarLucro = () => desenharLucro(caixaLucro, doPedido, lerNumero(valor.value) || 0, c.id);
+    valor.addEventListener("input", atualizarLucro);
+    atualizarLucro();
     f.append(topoJanela(`${pagar ? "Paguei" : "Recebi"}: ${c.descricao}`, j),
       criar("p", "dica", `${c.categoria} · ${c.venc < hoje() ? "venceu" : "vence"} em ${dataBR(c.venc)} · ${reais.format(c.valor)}`),
-      linha1, campo("Forma de pagamento", forma), erro, botoes);
+      linha1, caixaLucro, campo("Forma de pagamento", forma), erro, botoes);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const v = lerNumero(valor.value);
