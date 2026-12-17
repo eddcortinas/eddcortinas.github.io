@@ -157,7 +157,7 @@ async function tratar(req, env) {
       const pag = await env.USUARIOS.list({ prefix: "o:", cursor });
       for (const k of pag.keys) {
         const m = k.metadata || {};
-        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", montador: m.im || "", arquivado: !!m.x });
+        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", montador: m.im || "", origem: m.oc || "", convertido: m.cv || "", arquivado: !!m.x });
       }
       cursor = pag.list_complete ? null : pag.cursor;
     } while (cursor);
@@ -212,6 +212,14 @@ async function tratar(req, env) {
       pr: (meta && meta.pr) || "",
       in: (meta && meta.in) || "", ip: (meta && meta.ip) || "", im: (meta && meta.im) || "",
     };
+    /* Orçamento que virou pedido: "oc" = nº do orçamento de origem, "cv" = dia em que virou pedido.
+       Vem do gerador (campo "Veio do orçamento nº"); se não vier e o salvo era orçamento, usa o nº dele. */
+    if (novoMeta.t === "Pedido") {
+      const virou = meta && tipoValido(meta.t) !== "Pedido" && meta.n !== numero;
+      // Gerador novo sempre manda "origem" (vazio = não veio de orçamento); o antigo não manda
+      novoMeta.oc = "origem" in r ? cortar(String(r.origem || "").trim(), 20) : (meta && meta.oc) || (virou ? meta.n : "");
+      novoMeta.cv = novoMeta.oc ? (/^\d{4}-\d{2}-\d{2}$/.test(String(r.convertido || "")) ? r.convertido : (meta && meta.cv) || dataValida("")) : "";
+    }
     await env.USUARIOS.put(`o:${id}`, JSON.stringify(dados.dados), { metadata: novoMeta });
     return [200, { id, numero, status: novoMeta.s }];
   }
@@ -302,7 +310,8 @@ async function tratar(req, env) {
     const ordemAntiga = (n) => sequencia(n) || parseInt(n, 10) || 0;
     docs.sort((a, b) => a.data.localeCompare(b.data) || ordemAntiga(a.antigo) - ordemAntiga(b.antigo) || String(a.m.a).localeCompare(String(b.m.a)));
     const ehPedido = (d) => d.tipo === "Pedido" || ["Aprovado", "Em produção", "Pronto", "Instalado"].includes(d.m.s);
-    const ocupados = new Set(docs.filter(ehPedido).map((d) => d.antigo));
+    // O nº do orçamento que virou pedido também fica reservado (o pedido mostra "veio do orçamento ...")
+    const ocupados = new Set([...docs.filter(ehPedido).map((d) => d.antigo), ...docs.map((d) => d.m.oc).filter(Boolean)]);
     const contagem = {};
     for (const d of docs) {
       if (ehPedido(d)) { d.novo = d.antigo; continue; }

@@ -187,7 +187,7 @@
             </ul>
             <div class="grafico__area" id="grafico-area"></div>
             <div class="grafico__tabela" id="grafico-tabela" hidden></div>
-            <p class="dica grafico__dica">Convertidos são os orçamentos com status Aprovado, Em produção, Pronto ou Entregue: a parte escura da coluna azul.</p>
+            <p class="dica grafico__dica">Convertidos são os orçamentos que viraram pedido (trocou o tipo para Pedido) ou que estão com status Aprovado, Em produção, Pronto ou Entregue: a parte escura da coluna azul. O pedido convertido conta no mês do orçamento.</p>
           </section>
 
           <div class="painel__linha">
@@ -260,12 +260,19 @@
               <label id="campo-validade">Válido até<input type="date" name="validade"></label>
               <label>Previsão de entrega<input type="date" name="previsao"></label>
             </div>
+            <!-- Pedido que veio de um orçamento: o nº do orçamento fica guardado e conta como convertido no painel -->
+            <div class="grade grade--4" id="campo-origem" hidden>
+              <label class="col-2">Veio do orçamento nº<input name="orcamentoOrigem" placeholder="Ex.: ORC 12/26-005" maxlength="20" autocomplete="off"></label>
+            </div>
             <!-- "1" = previsão calculada sozinha pelos prazos dos itens; vira "" se você mudar a data na mão -->
             <input type="hidden" name="previsaoAuto" value="1">
             <!-- Identificação deste orçamento no servidor (vazio = ainda não foi salvo lá) -->
             <input type="hidden" name="idServidor" value="">
             <input type="hidden" name="clienteSalvo" value="">
             <input type="hidden" name="numeroSalvo" value="">
+            <!-- Tipo com que foi salvo pela última vez e dia em que o orçamento virou pedido -->
+            <input type="hidden" name="tipoSalvo" value="">
+            <input type="hidden" name="convertidoEm" value="">
             <p class="dica" id="dica-prazo"></p>
           </section>
 

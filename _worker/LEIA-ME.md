@@ -22,6 +22,12 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
   guarda o dia no metadado `in`, o período no `ip` e o montador no `im` (não mexe em `a`); `GET /orcamentos` devolve `instalacao`, `periodo` e `montador`;
   `POST /orcamentos` mantém os dois. Sem essa rota, o gerador guarda só no aparelho (localStorage `edd-orcamento-instalacao`) e avisa.
 
+- **Orçamento convertido em pedido (dez/2026):** quando um orçamento salvo vira pedido, o gerador manda no resumo
+  `origem` (nº do orçamento, campo "Veio do orçamento nº") e `convertido` (dia). O `POST /orcamentos` guarda nos metadados
+  `oc` e `cv` (só em pedido; gerador antigo, que não manda `origem`, mantém o que já estava ou usa o nº do orçamento salvo);
+  `GET /orcamentos` devolve `origem` e `convertido`. O painel conta esse pedido como orçamento convertido, no mês do orçamento.
+  O renumerar deixa reservados os nº em `oc`. Sem esta versão, só o aparelho que fez a conversão vê (localStorage `edd-orcamento-conversoes`).
+
 - **Salvamento e numeração (dez/2026):** contador por mês e tipo (`cfg:seq:ORC 12/26-`), porque a lista do KV
   leva até 1 minuto para mostrar um documento novo e dois salvos em seguida ganhavam o mesmo número.
   `POST /orcamentos/renumerar` agora só renumera **orçamentos**: pedidos (tipo Pedido ou status Aprovado, Em produção,
