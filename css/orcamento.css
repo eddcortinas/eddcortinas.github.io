@@ -404,7 +404,7 @@ body.bloqueado .app { display: none; }
 .agenda__periodo h4 { margin: 0 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
 .agenda__periodo--sem { grid-column: 1 / -1; }
 .agenda__periodo--sem .coluna__lista, .agenda__grade { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.ficha__instalacao .ficha__data select { width: auto; flex: 0 1 150px; min-width: 0; padding: 5px 8px; font-size: .8rem; background-color: var(--branco); }
+.ficha__instalacao .ficha__data input[type="text"], .ficha__instalacao .ficha__data select { width: auto; flex: 0 1 150px; min-width: 0; padding: 5px 8px; font-size: .8rem; background-color: var(--branco); }
 .ficha__info .status-tag { margin-left: 2px; }
 .ficha .ficha__pagamento { justify-self: start; }
 .ficha .ficha__pagamento--falta { background: var(--laranja-claro); color: var(--laranja-texto); }

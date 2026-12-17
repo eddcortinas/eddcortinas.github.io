@@ -157,7 +157,7 @@ async function tratar(req, env) {
       const pag = await env.USUARIOS.list({ prefix: "o:", cursor });
       for (const k of pag.keys) {
         const m = k.metadata || {};
-        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", arquivado: !!m.x });
+        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", montador: m.im || "", arquivado: !!m.x });
       }
       cursor = pag.list_complete ? null : pag.cursor;
     } while (cursor);
@@ -210,7 +210,7 @@ async function tratar(req, env) {
       s: meta ? meta.s : "Orçamento", d: meta ? meta.d : quem.u, a: new Date().toISOString(), x: meta ? meta.x : 0,
       dt: /^\d{4}-\d{2}-\d{2}$/.test(String(r.data || "")) ? r.data : (meta && meta.dt) || "",
       pr: (meta && meta.pr) || "",
-      in: (meta && meta.in) || "", ip: (meta && meta.ip) || "",
+      in: (meta && meta.in) || "", ip: (meta && meta.ip) || "", im: (meta && meta.im) || "",
     };
     await env.USUARIOS.put(`o:${id}`, JSON.stringify(dados.dados), { metadata: novoMeta });
     return [200, { id, numero, status: novoMeta.s }];
@@ -244,7 +244,7 @@ async function tratar(req, env) {
     return [200, { ok: true }];
   }
 
-  // Instalação agendada (aba Instalação da Produção): dia e período (manha ou tarde). Não mexe em "atualizado".
+  // Instalação agendada (aba Instalação da Produção): dia, período (manha ou tarde) e montador. Não mexe em "atualizado".
   if (rota === "POST /orcamentos/instalacao") {
     const id = String(dados.id || "");
     const instalacao = String(dados.instalacao || "");
@@ -254,6 +254,7 @@ async function tratar(req, env) {
     if (!value || !metadata || !podeVer(metadata)) return [404, { erro: "Orçamento não encontrado." }];
     metadata.in = instalacao;
     metadata.ip = periodo;
+    metadata.im = String(dados.montador || "").replace(/\s+/g, " ").trim().slice(0, 40);
     await env.USUARIOS.put(`o:${id}`, value, { metadata });
     return [200, { ok: true }];
   }
