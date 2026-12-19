@@ -1109,7 +1109,15 @@ async function gerarPDF() {
   ]);
 
   // Tabela de itens
-  const linhas = t.itens.filter((i) => MODELOS[i.dados.modelo]).map(({ dados, r, totalAjustado }) => {
+  const itensPDF = t.itens.filter((i) => MODELOS[i.dados.modelo]);
+  // Foto da amostra do tecido escolhido (catálogo de tecidos), ao lado da descrição de cada item
+  const amostras = await Promise.all(itensPDF.map(async ({ dados }) => {
+    const src = typeof amostraDoTecido === "function" && MODELOS[dados.modelo].tabela ? amostraDoTecido(dados.categoria, dados.cor) : "";
+    if (!src) return null;
+    try { return await imagemParaDataURL(src, 300); } catch (e) { return null; }
+  }));
+  const AMOSTRA_W = 16, AMOSTRA_H = 10.7;
+  const linhas = itensPDF.map(({ dados, r, totalAjustado }) => {
     const m = MODELOS[dados.modelo];
     // Item de valor fixo com descrição: a própria descrição vira o título (sem "SERVIÇO / OUTRO ITEM")
     const titulo = m.fixo && dados.descricao ? "" : m.nome.toUpperCase();
@@ -1130,7 +1138,20 @@ async function gerarPDF() {
     styles: { font: "helvetica", fontSize: 8.5, cellPadding: { top: 2.2, bottom: 2.2, left: 2, right: 2 }, textColor: [30, 37, 35], valign: "top" },
     headStyles: { fontStyle: "bold", textColor: AZUL, fontSize: 8 },
     columnStyles: { 0: { cellWidth: 32 }, 2: { cellWidth: 14, halign: "center" }, 3: { cellWidth: 32, halign: "right" } },
+    rowPageBreak: "avoid",
+    didParseCell: (d) => {
+      // Abre espaço à esquerda da descrição para a amostra
+      if (d.section === "body" && d.column.index === 1 && amostras[d.row.index]) {
+        d.cell.styles.cellPadding = { top: 2.2, bottom: 2.2, left: AMOSTRA_W + 5, right: 2 };
+        d.cell.styles.minCellHeight = AMOSTRA_H + 4.4;
+      }
+    },
     didDrawCell: (d) => {
+      const am = d.section === "body" && d.column.index === 1 && amostras[d.row.index];
+      if (am) {
+        doc.addImage(am.data, "JPEG", d.cell.x + 2, d.cell.y + 2.2, AMOSTRA_W, AMOSTRA_H, `amostra${d.row.index}`, "FAST");
+        doc.setDrawColor(200, 205, 215); doc.setLineWidth(0.2); doc.rect(d.cell.x + 2, d.cell.y + 2.2, AMOSTRA_W, AMOSTRA_H);
+      }
       doc.setDrawColor(d.section === "head" ? AZUL[0] : 200, d.section === "head" ? AZUL[1] : 205, d.section === "head" ? AZUL[2] : 215);
       doc.setLineWidth(d.section === "head" ? 0.5 : 0.2);
       doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height);
