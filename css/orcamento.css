@@ -532,6 +532,7 @@ body.bloqueado .app { display: none; }
 .grade { display: grid; gap: 12px; }
 .grade--4 { grid-template-columns: repeat(4, 1fr); }
 .grade--3 { grid-template-columns: repeat(3, 1fr); }
+.grade--2 { grid-template-columns: repeat(2, 1fr); }
 .col-2 { grid-column: span 2; }
 .col-3 { grid-column: span 3; }
 label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: .85rem; margin-bottom: 10px; }
@@ -576,6 +577,35 @@ textarea { resize: vertical; }
 .resumo__total span, .resumo__total strong { color: var(--branco) !important; }
 .resumo__pagamento { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--azul-claro); color: var(--azul); font-weight: 600; font-size: .92rem; }
 .resumo__pagamento:empty { display: none; }
+/* Margem do orçamento (só para você, não vai no PDF) */
+.margem { margin-top: 12px; padding: 14px; border-radius: 16px; border: 1px dashed var(--borda); background: var(--branco); }
+.margem { padding: 0; }
+.margem__abrir { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; width: 100%; padding: 12px 14px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--suave); }
+.margem__titulo { font-weight: 800; color: var(--azul); }
+.margem__estado { font-size: .82rem; }
+.margem__aberta, .margem--aberta .margem__fechada { display: none; }
+.margem--aberta .margem__aberta { display: inline; }
+.margem__campos small { font-weight: 500; font-size: .78rem; color: var(--suave); }
+/* Fechada: os números não aparecem na tela. Abre com o mouse em cima (computador), com o toque
+   no botão (celular) ou enquanto um campo dela estiver sendo editado */
+.margem__conteudo { display: none; padding: 0 14px 14px; }
+.margem--aberta .margem__conteudo, .margem:focus-within .margem__conteudo { display: block; }
+@media (hover: hover) { .margem:hover .margem__conteudo { display: block; } .margem:hover .margem__fechada { display: none; } .margem:hover .margem__aberta { display: inline; } }
+/* Custo interno do item: escondido até passar o mouse ou tocar no campo */
+.c-custo input:not(:focus) { color: transparent; }
+.c-custo input:not(:focus)::placeholder { color: transparent; }
+@media (hover: hover) { .c-custo input:hover { color: inherit; } .c-custo input:hover::placeholder { color: var(--suave); } }
+.margem__numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.margem__numeros div { padding: 10px 12px; border-radius: 12px; background: var(--campo); border: 1px solid var(--borda); }
+.margem__numeros span { display: block; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
+.margem__numeros strong { font: 700 1.2rem var(--fonte-titulo); color: var(--azul); }
+.margem__numeros small { display: block; font-size: .8rem; color: var(--suave); }
+.margem--ok .margem__desconto { background: var(--verde-claro); border-color: #bfdcc6; }
+.margem--ok .margem__desconto strong { color: var(--verde); }
+.margem--baixa #m-pct, .margem--baixa .margem__desconto strong { color: var(--vermelho); }
+.margem--baixa .margem__desconto { background: var(--vermelho-claro); border-color: #e7c4bc; }
+.margem__campos { margin-top: 12px; }
+#dica-margem { margin: 10px 0 0; }
 .itens__botoes { display: flex; flex-wrap: wrap; gap: 10px; }
 .campo-unidade { display: flex; gap: 6px; }
 .campo-unidade input { flex: 1; min-width: 0; }
@@ -659,7 +689,7 @@ textarea { resize: vertical; }
 .item__peca:has(.c-alt[hidden]):has(.c-larg:not([hidden])) { grid-template-areas: "amb mod mod larg qtd"; }
 .c-amb { grid-area: amb; } .c-mod { grid-area: mod; } .c-larg { grid-area: larg; } .c-alt { grid-area: alt; } .c-qtd { grid-area: qtd; }
 .c-col { grid-area: col; } .c-var { grid-area: var; } .c-cor { grid-area: cor; } .c-bk { grid-area: bk; }
-.c-desc { grid-area: desc; } .c-unit { grid-area: unit; }
+.c-desc { grid-area: desc; } .c-unit { grid-area: unit; } .c-custo { grid-area: custo; }
 
 /* Quadro de tecido e acabamento */
 .item__tecido { margin: 14px 14px 0; padding: 12px; border-radius: 12px; background: #f6f3ec; }
@@ -702,7 +732,7 @@ textarea { resize: vertical; }
 .item__bando-rotulo { margin-right: 4px; font-weight: 700; font-size: .85rem; }
 .item__bando-rotulo small { font-weight: 500; font-size: .78rem; color: var(--suave); }
 
-.item__fim { padding: 14px 14px 0; grid-template-columns: 3fr 1fr; grid-template-areas: "desc unit"; }
+.item__fim { padding: 14px 14px 0; grid-template-columns: 3fr 1fr 1fr; grid-template-areas: "desc unit custo"; }
 .item__rodape { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px 12px; }
 .item__calc { flex: 1; margin: 0; font-size: .82rem; color: var(--suave); min-height: 1em; white-space: normal; }
 .item__remover {
@@ -783,7 +813,8 @@ textarea { resize: vertical; }
 @media (prefers-reduced-motion: reduce) { .menu { transition: none; } .kpi { transition: none; } }
 
 @media (max-width: 760px) {
-  .grade--4, .grade--3, .resumo { grid-template-columns: 1fr 1fr; }
+  .grade--4, .grade--3, .resumo, .margem__numeros { grid-template-columns: 1fr 1fr; }
+  .margem__campos { grid-template-columns: 1fr; }
   .col-2, .col-3 { grid-column: 1 / -1; }
   /* Painel no celular */
   .painel__saudacao h1 { font-size: 1.85rem; }
@@ -826,7 +857,7 @@ textarea { resize: vertical; }
   .item__tecido-campos:not(:has(.c-var:not([hidden]))) { grid-template-areas: "col col" "cor cor"; }
   .item__tecido-campos:not(:has(.c-col:not([hidden]))) { grid-template-areas: "var var"; }
   .item__tecido-campos:has(.c-bk:not([hidden])) { grid-template-columns: 1fr 1fr; grid-template-areas: "col col" "var var" "cor bk"; }
-  .item__fim { padding: 12px 12px 0; grid-template-columns: 1fr; grid-template-areas: "desc" "unit"; }
+  .item__fim { padding: 12px 12px 0; grid-template-columns: 1fr 1fr; grid-template-areas: "desc desc" "unit custo"; }
   .item__rodape { padding: 10px 12px 12px; }
   .item__valor { font-size: 1rem; }
   /* No celular o título quebra em duas linhas em vez de cortar */
