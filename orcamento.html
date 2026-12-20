@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=34">
+  <link rel="stylesheet" href="css/orcamento.css?v=36">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -349,6 +349,29 @@
               <div><span id="r-desconto-rotulo">Desconto</span><strong id="r-desconto">R$ 0,00</strong></div>
               <div class="resumo__total"><span>Total</span><strong id="r-total">R$ 0,00</strong></div>
             </div>
+
+            <!-- Margem: só para você, não vai no PDF. Custos estimados pela tabela ou escritos em cada item -->
+            <!-- Fica fechada: abre só passando o mouse em cima ou tocando no botão, para o cliente não ver na tela -->
+            <div class="margem" id="margem" hidden>
+              <button type="button" class="margem__abrir" id="margem-abrir" aria-expanded="false" aria-controls="margem-conteudo">
+                <span class="margem__titulo">Margem</span>
+                <span class="margem__estado"><span class="margem__fechada">passe o mouse ou toque para ver</span><span class="margem__aberta">só para você, não vai no PDF · toque para esconder</span></span>
+              </button>
+              <div class="margem__conteudo" id="margem-conteudo">
+              <div class="margem__numeros" aria-live="polite">
+                <div><span>Custo</span><strong id="m-custo">R$ 0,00</strong></div>
+                <div><span>Sobra</span><strong id="m-sobra">R$ 0,00</strong></div>
+                <div><span>Margem</span><strong id="m-pct">0%</strong></div>
+                <div class="margem__desconto"><span>Desconto máximo</span><strong id="m-desconto">0%</strong><small id="m-desconto-valor"></small></div>
+              </div>
+              <div class="grade grade--3 margem__campos">
+                <label>Fornecedor <small>tabela de custo</small><select name="fornecedor"></select></label>
+                <label>Outros custos (R$) <small>instalação, costura, frete</small><input name="outrosCustos" inputmode="decimal" placeholder="0,00"></label>
+                <label>Margem mínima (%) <small>vale para todos os orçamentos</small><input id="margem-minima" inputmode="decimal" maxlength="5" autocomplete="off"></label>
+              </div>
+              <p class="dica" id="dica-margem"></p>
+              </div>
+            </div>
           </section>
 
 
@@ -595,6 +618,8 @@
       <div class="item__fim">
         <label class="c-desc"><span class="item__desc-rotulo">Descrição (tecido, cor, comando, instalação...)</span><input data-campo="descricao"></label>
         <label class="c-unit">Valor unitário<input data-campo="unitario" inputmode="decimal" placeholder="automático"></label>
+        <!-- Custo do item: só para a margem (não vai no PDF). Vazio = estimado pela tabela -->
+        <label class="c-custo" title="Só para a margem do orçamento. Não vai no PDF">Custo interno<input data-campo="custo" inputmode="decimal" placeholder="estimado"></label>
       </div>
       <div class="item__rodape">
         <p class="item__calc" data-campo="calc"></p>
@@ -609,7 +634,7 @@
   <script src="js/amostras-tecidos.js?v=1" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/painel.js?v=11" defer></script>
-  <script src="js/orcamento.js?v=56" defer></script>
+  <script src="js/orcamento.js?v=57" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
   <script src="js/prod-relatorio.js?v=1" defer></script>

@@ -113,6 +113,28 @@ const condicoesPagamento = (total) => {
   return { avista: total, cartao, parcela: cartao / PAGAMENTO.parcelas };
 };
 
+/* Margem do orçamento (só para você, não vai no PDF)
+   - Custo de cada item: o que você escrever no campo "Custo interno" (total do item) ou, vazio, o preço
+     de tabela ÷ o divisor do fornecedor escolhido (Emteco: a tabela é a revenda x 1,80). Itens de valor
+     fixo: o valor ÷ o mesmo divisor.
+     O valor digitado à mão no item e o ajuste interno não mudam o custo (o custo não sobe porque o preço subiu).
+   - Outros custos do orçamento (instalação, costura, frete, comissão) entram somados.
+   - Margem = (total à vista - custos) ÷ total à vista.
+   - Desconto máximo: o maior desconto no campo Desconto que ainda deixa a margem na mínima.
+     A margem mínima vale para todos os orçamentos e fica guardada neste aparelho. */
+/* Fornecedores: escolhidos dentro da caixa da margem. "divisor" = quantas vezes o preço de venda da
+   tabela está acima do custo desse fornecedor (custo = venda ÷ divisor). "modelos" muda o divisor de um
+   modelo só (ex.: { "Cortina rolô": 1.9 }). "conferido": false = divisor padrão, ainda sem a tabela
+   do fornecedor; o gerador avisa. Quando chegar a tabela, troque os números aqui. */
+const FORNECEDORES = [
+  { id: "emteco", nome: "Emteco", divisor: 1.8, conferido: true }, // tabela de venda = revenda Emteco x 1,80
+  { id: "okina", nome: "Okina", divisor: 1.8, conferido: false },
+  { id: "chqueiroz", nome: "CH Queiroz", divisor: 1.8, conferido: false },
+  { id: "decore", nome: "Decore", divisor: 1.8, conferido: false },
+];
+const MARGEM_MINIMA_PADRAO = 30;
+const CHAVE_MARGEM_MINIMA = "edd-margem-minima";
+
 const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const numero = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -568,6 +590,8 @@ function adicionarItem(dados = {}) {
   });
   const unitario = el.querySelector('[data-campo="unitario"]');
   unitario.addEventListener("input", () => soValorEmReais(unitario));
+  const custo = el.querySelector('[data-campo="custo"]');
+  custo.addEventListener("input", () => soValorEmReais(custo));
   const q = el.querySelector('[data-campo="qtd"]');
   q.addEventListener("input", () => soInteiros(q));
   el.querySelector(".item__remover").addEventListener("click", () => { el.remove(); atualizar(); });
@@ -664,6 +688,77 @@ function calcularTotais(campos, listaDeItens) {
   };
 }
 
+// Custo estimado de um item pela tabela (ver "Margem do orçamento" lá em cima)
+const fornecedorAtual = () => FORNECEDORES.find((f) => f.id === form.fornecedor.value) || FORNECEDORES[0];
+const divisorDe = (f, m) => (f.modelos && m && f.modelos[m.nome]) || f.divisor;
+function custoEstimado(d, f) {
+  const m = MODELOS[d.modelo];
+  if (!m) return 0;
+  const venda = m.fixo ? calcularItem(d).total : calcularItem({ ...d, unitario: "" }).total;
+  return venda / divisorDe(f, m);
+}
+// Põe no campo a margem mínima guardada neste aparelho (o reset do formulário apagaria)
+function mostrarMargemMinima() {
+  let guardada = "";
+  try { guardada = localStorage.getItem(CHAVE_MARGEM_MINIMA) || ""; } catch (e) {}
+  document.querySelector("#margem-minima").value = guardada || String(MARGEM_MINIMA_PADRAO);
+}
+function margemMinima() {
+  const n = parseFloat(String(document.querySelector("#margem-minima").value || "").replace(",", "."));
+  return Number.isFinite(n) && n >= 0 && n < 100 ? n : MARGEM_MINIMA_PADRAO;
+}
+function calcularMargem(t, outrosCustos, minima, f) {
+  const itens = t.itens.map((i) => {
+    const manual = lerNumero(i.dados.custo);
+    return { manual: !!manual, custo: manual || custoEstimado(i.dados, f), tem: !!MODELOS[i.dados.modelo] };
+  });
+  const custo = itens.reduce((s, i) => s + i.custo, 0) + outrosCustos;
+  const venda = t.total;
+  const sobra = venda - custo;
+  // Total à vista mais baixo que ainda dá a margem mínima, e o desconto (no campo Desconto) que leva até ele
+  const vendaMinima = custo / (1 - minima / 100);
+  const descontoMax = Math.max(0, Math.min(t.subtotal, t.subtotal + t.frete - vendaMinima));
+  return {
+    custo, venda, sobra, minima, vendaMinima, descontoMax,
+    pct: venda ? (sobra / venda) * 100 : 0,
+    descontoMaxPct: t.subtotal ? (descontoMax / t.subtotal) * 100 : 0,
+    estimados: itens.filter((i) => i.tem && !i.manual).length,
+    manuais: itens.filter((i) => i.tem && i.manual).length,
+    itens,
+  };
+}
+const pctCurto = (n) => `${numero.format(n).replace(/,00$/, "").replace(/(,\d)0$/, "$1")}%`;
+function atualizarMargem(t) {
+  const caixa = document.querySelector("#margem");
+  caixa.hidden = !t.total;
+  if (!t.total) return;
+  const f = fornecedorAtual();
+  const g = calcularMargem(t, lerNumero(form.outrosCustos.value), margemMinima(), f);
+  const baixa = g.pct < g.minima - 1e-9;
+  caixa.classList.toggle("margem--baixa", baixa);
+  caixa.classList.toggle("margem--ok", !baixa);
+  document.querySelector("#m-custo").textContent = reais.format(g.custo);
+  document.querySelector("#m-sobra").textContent = reais.format(g.sobra);
+  document.querySelector("#m-pct").textContent = pctCurto(g.pct);
+  document.querySelector("#m-desconto").textContent = baixa ? "Nenhum" : pctCurto(Math.floor(g.descontoMaxPct * 10) / 10);
+  document.querySelector("#m-desconto-valor").textContent = baixa ? "" : `até ${reais.format(g.descontoMax)}`;
+  const base = [
+    g.estimados && `${g.estimados === 1 ? "1 item com custo estimado" : `${g.estimados} itens com custo estimado`} pela tabela ${f.nome} (preço ÷ ${numeroCurto.format(f.divisor)})` +
+      (f.conferido ? "" : ", um divisor padrão enquanto a tabela desse fornecedor não for cadastrada"),
+    g.manuais && `${g.manuais === 1 ? "1 item com o custo que você escreveu" : `${g.manuais} itens com o custo que você escreveu`}`,
+  ].filter(Boolean).join(" e ");
+  const jaDado = t.desconto ? ` Você já deu ${reais.format(t.desconto)} (${pctCurto(t.desconto / t.subtotal * 100)}), e isso já está contado.` : "";
+  document.querySelector("#dica-margem").textContent = (baixa
+    ? `Abaixo da margem mínima de ${pctCurto(g.minima)}: para chegar nela, o total à vista precisa ser pelo menos ${reais.format(g.vendaMinima)}.`
+    : `Dá para dar até ${pctCurto(Math.floor(g.descontoMaxPct * 10) / 10)} no campo Desconto (${reais.format(g.descontoMax)}) e ainda ficar com ${pctCurto(g.minima)} de margem.${jaDado}`) +
+    (base ? ` Custo: ${base}. Quando souber o custo real de um item, escreva no campo Custo interno do item.` : "");
+  // Campo Custo de cada item: mostra o estimado enquanto estiver vazio
+  [...listaItens.querySelectorAll(".item")].forEach((el, i) => {
+    const it = g.itens[i];
+    el.querySelector('[data-campo="custo"]').placeholder = it && it.tem && it.custo ? `≈ ${reais.format(it.custo)}` : "estimado";
+  });
+}
+
 // Texto do preço como fica guardado no item ("173,91"): lerNumero lê a vírgula como decimal
 const precoParaTexto = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
 function atualizar() {
@@ -729,6 +824,7 @@ function atualizar() {
       : "O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.";
   document.querySelector("#tirar-ajuste").hidden = fatorAplicado === 1 || !!digitando;
   document.querySelector("#r-total").textContent = reais.format(t.total);
+  atualizarMargem(t);
   atualizarDatas(t);
   atualizarRecibo(t);
   // Forma de pagamento: texto calculado pelo total, até você editar à mão
@@ -827,6 +923,7 @@ function limparFormulario() {
   form.pagamentoAuto.value = "1";
   form.recibos.value = "";
   form.ajusteFator.value = "";
+  mostrarMargemMinima();
 }
 function novoOrcamento() {
   voltarExtrato.hidden = true;
@@ -894,6 +991,34 @@ form.cep.addEventListener("input", () => {
 });
 form.frete.addEventListener("input", () => soValorEmReais(form.frete));
 // Desconto: em R$ o ponto é milhar ("1.200"); em % o ponto é decimal ("5.5" = 5,5%) e vai até 100
+// Margem fechada por padrão: o botão (toque ou clique) abre e fecha; tocar fora dela fecha de novo
+{
+  const caixa = document.querySelector("#margem");
+  const botao = document.querySelector("#margem-abrir");
+  const abrirMargem = (aberta) => { caixa.classList.toggle("margem--aberta", aberta); botao.setAttribute("aria-expanded", String(aberta)); };
+  botao.addEventListener("click", () => abrirMargem(!caixa.classList.contains("margem--aberta")));
+  document.addEventListener("pointerdown", (e) => { if (!caixa.contains(e.target)) abrirMargem(false); });
+}
+// Lista de fornecedores (o primeiro é o padrão de orçamento novo e dos antigos, que não tinham)
+form.fornecedor.replaceChildren(...FORNECEDORES.map((f) => { const o = document.createElement("option"); o.value = f.id; o.textContent = f.nome; return o; }));
+// Margem: outros custos em R$ e margem mínima guardada neste aparelho (vale para todos os orçamentos)
+form.outrosCustos.addEventListener("input", () => soValorEmReais(form.outrosCustos));
+{
+  const campo = document.querySelector("#margem-minima");
+  mostrarMargemMinima();
+  campo.addEventListener("input", () => {
+    soNumerosDecimal(campo);
+    if (lerNumero(campo.value) >= 100) campo.value = "99";
+    try { localStorage.setItem(CHAVE_MARGEM_MINIMA, campo.value); } catch (e) {}
+  });
+  // Saiu do campo vazio: volta para a que está valendo
+  campo.addEventListener("blur", () => {
+    if (campo.value.trim()) return;
+    try { localStorage.removeItem(CHAVE_MARGEM_MINIMA); } catch (e) {}
+    mostrarMargemMinima();
+    atualizar();
+  });
+}
 form.desconto.addEventListener("input", () => {
   if (form.descontoTipo.value !== "%") return soValorEmReais(form.desconto);
   soNumerosDecimal(form.desconto);
