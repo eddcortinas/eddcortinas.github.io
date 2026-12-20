@@ -124,13 +124,13 @@ const condicoesPagamento = (total) => {
      A margem mínima vale para todos os orçamentos e fica guardada neste aparelho. */
 /* Fornecedores: escolhidos dentro da caixa da margem. "divisor" = quantas vezes o preço de venda da
    tabela está acima do custo desse fornecedor (custo = venda ÷ divisor). "modelos" muda o divisor de um
-   modelo só (ex.: { "Cortina rolô": 1.9 }). "conferido": false = divisor padrão, ainda sem a tabela
-   do fornecedor; o gerador avisa. Quando chegar a tabela, troque os números aqui. */
+   modelo só (ex.: { "Cortina rolô": 1.9 }). divisor null = fornecedor ainda sem tabela: o gerador não
+   inventa custo, e a margem só aparece quando o custo de cada item for escrito à mão. */
 const FORNECEDORES = [
-  { id: "emteco", nome: "Emteco", divisor: 1.8, conferido: true }, // tabela de venda = revenda Emteco x 1,80
-  { id: "okina", nome: "Okina", divisor: 1.8, conferido: false },
-  { id: "chqueiroz", nome: "CH Queiroz", divisor: 1.8, conferido: false },
-  { id: "decore", nome: "Decore", divisor: 1.8, conferido: false },
+  { id: "emteco", nome: "Emteco", divisor: 1.8 }, // tabela de venda = revenda Emteco x 1,80
+  { id: "okina", nome: "Okina", divisor: null },
+  { id: "chqueiroz", nome: "CH Queiroz", divisor: null },
+  { id: "decore", nome: "Decore", divisor: null },
 ];
 const MARGEM_MINIMA_PADRAO = 30;
 const CHAVE_MARGEM_MINIMA = "edd-margem-minima";
@@ -695,7 +695,8 @@ function custoEstimado(d, f) {
   const m = MODELOS[d.modelo];
   if (!m) return 0;
   const venda = m.fixo ? calcularItem(d).total : calcularItem({ ...d, unitario: "" }).total;
-  return venda / divisorDe(f, m);
+  const divisor = divisorDe(f, m);
+  return divisor ? venda / divisor : 0;
 }
 // Põe no campo a margem mínima guardada neste aparelho (o reset do formulário apagaria)
 function mostrarMargemMinima() {
@@ -724,6 +725,8 @@ function calcularMargem(t, outrosCustos, minima, f) {
     descontoMaxPct: t.subtotal ? (descontoMax / t.subtotal) * 100 : 0,
     estimados: itens.filter((i) => i.tem && !i.manual).length,
     manuais: itens.filter((i) => i.tem && i.manual).length,
+    // Item sem custo (fornecedor sem tabela e nada escrito): sem ele a margem sairia errada
+    faltando: itens.filter((i) => i.tem && !i.custo).length,
     itens,
   };
 }
@@ -734,6 +737,23 @@ function atualizarMargem(t) {
   if (!t.total) return;
   const f = fornecedorAtual();
   const g = calcularMargem(t, lerNumero(form.outrosCustos.value), margemMinima(), f);
+  // Campo Custo de cada item: mostra o estimado enquanto estiver vazio
+  [...listaItens.querySelectorAll(".item")].forEach((el, i) => {
+    const it = g.itens[i];
+    el.querySelector('[data-campo="custo"]').placeholder = it && it.tem && it.custo ? `≈ ${reais.format(it.custo)}` : "escreva o custo";
+  });
+  if (g.faltando) {
+    caixa.classList.remove("margem--baixa", "margem--ok");
+    document.querySelector("#m-custo").textContent = "—";
+    document.querySelector("#m-sobra").textContent = "—";
+    document.querySelector("#m-pct").textContent = "—";
+    document.querySelector("#m-desconto").textContent = "—";
+    document.querySelector("#m-desconto-valor").textContent = "";
+    document.querySelector("#dica-margem").textContent =
+      `Falta o custo de ${g.faltando === 1 ? "1 item" : `${g.faltando} itens`}. ${f.divisor ? "" : `${f.nome} ainda não tem tabela de custo cadastrada. `}` +
+      "Escreva o custo no campo Custo interno de cada item, ou escolha um fornecedor com tabela.";
+    return;
+  }
   const baixa = g.pct < g.minima - 1e-9;
   caixa.classList.toggle("margem--baixa", baixa);
   caixa.classList.toggle("margem--ok", !baixa);
@@ -743,8 +763,7 @@ function atualizarMargem(t) {
   document.querySelector("#m-desconto").textContent = baixa ? "Nenhum" : pctCurto(Math.floor(g.descontoMaxPct * 10) / 10);
   document.querySelector("#m-desconto-valor").textContent = baixa ? "" : `até ${reais.format(g.descontoMax)}`;
   const base = [
-    g.estimados && `${g.estimados === 1 ? "1 item com custo estimado" : `${g.estimados} itens com custo estimado`} pela tabela ${f.nome} (preço ÷ ${numeroCurto.format(f.divisor)})` +
-      (f.conferido ? "" : ", um divisor padrão enquanto a tabela desse fornecedor não for cadastrada"),
+    g.estimados && `${g.estimados === 1 ? "1 item com custo estimado" : `${g.estimados} itens com custo estimado`} pela tabela ${f.nome} (preço ÷ ${numeroCurto.format(f.divisor)})`,
     g.manuais && `${g.manuais === 1 ? "1 item com o custo que você escreveu" : `${g.manuais} itens com o custo que você escreveu`}`,
   ].filter(Boolean).join(" e ");
   const jaDado = t.desconto ? ` Você já deu ${reais.format(t.desconto)} (${pctCurto(t.desconto / t.subtotal * 100)}), e isso já está contado.` : "";
@@ -752,11 +771,6 @@ function atualizarMargem(t) {
     ? `Abaixo da margem mínima de ${pctCurto(g.minima)}: para chegar nela, o total à vista precisa ser pelo menos ${reais.format(g.vendaMinima)}.`
     : `Dá para dar até ${pctCurto(Math.floor(g.descontoMaxPct * 10) / 10)} no campo Desconto (${reais.format(g.descontoMax)}) e ainda ficar com ${pctCurto(g.minima)} de margem.${jaDado}`) +
     (base ? ` Custo: ${base}. Quando souber o custo real de um item, escreva no campo Custo interno do item.` : "");
-  // Campo Custo de cada item: mostra o estimado enquanto estiver vazio
-  [...listaItens.querySelectorAll(".item")].forEach((el, i) => {
-    const it = g.itens[i];
-    el.querySelector('[data-campo="custo"]').placeholder = it && it.tem && it.custo ? `≈ ${reais.format(it.custo)}` : "estimado";
-  });
 }
 
 // Texto do preço como fica guardado no item ("173,91"): lerNumero lê a vírgula como decimal
