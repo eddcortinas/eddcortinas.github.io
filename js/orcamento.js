@@ -2564,6 +2564,9 @@ const extrasDosCampos = (c = {}) => ({
   t: String(c.telefone || "").replace(/\D/g, "").slice(0, 13),
   p: ehDataIso(c.previsao) ? c.previsao : "",
   d: ehDataIso(c.data) ? c.data : "",
+  // Endereço e cidade: para a rota da instalação (Produção › Instalação)
+  e: String(c.endereco || "").trim().slice(0, 120),
+  c: String(c.cidade || "").trim().slice(0, 60),
 });
 function anotarRecibos(o, dados) {
   const campos = (dados && dados.campos) || {};
@@ -2575,17 +2578,21 @@ function anotarRecibosSalvos(id, lista) {
   if (o) o.atualizado = new Date().toISOString();
   lerRecibosLidos()[id] = {
     a: o ? o.atualizado : "", r: lista,
-    ...extrasDosCampos({ telefone: form.telefone.value, previsao: form.previsao.value, data: form.data.value }),
+    ...extrasDosCampos({ telefone: form.telefone.value, previsao: form.previsao.value, data: form.data.value, endereco: form.endereco.value, cidade: form.cidade.value }),
   };
   guardarRecibosLidos();
 }
 // Telefone, previsão de entrega e data já conhecidos de um documento da lista ("" no que não se sabe)
 function extrasDoDoc(o) {
   const g = lerRecibosLidos()[o.id] || {};
-  return { telefone: g.t || "", previsao: g.p || "", data: o.data || g.d || "" };
+  return { telefone: g.t || "", previsao: g.p || "", data: o.data || g.d || "", endereco: g.e || "", cidade: g.c || "" };
 }
-const recibosPorLer = (o) => !o.arquivado && String(o.atualizado || "") >= INICIO_RECIBOS &&
-  !((lerRecibosLidos()[o.id] || {}).a === o.atualizado);
+// (lidos antes de guardar o endereço, sem "e": lê de novo uma vez)
+const recibosPorLer = (o) => {
+  if (o.arquivado || String(o.atualizado || "") < INICIO_RECIBOS) return false;
+  const g = lerRecibosLidos()[o.id] || {};
+  return !(g.a === o.atualizado && "e" in g);
+};
 // Recibos já conhecidos de um documento da lista ([] se não tem, ou se ainda não foi lido)
 function recibosDoDoc(o) {
   const g = lerRecibosLidos()[o.id];
