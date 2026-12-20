@@ -19,23 +19,25 @@ const EMPRESA = {
 /* Bandô opcional, como a guia da rolô, mas em todas as cortinas e persianas (grupos abaixo;
    não entra no toldo nem nos itens de valor fixo). Preço por metro linear contando só a
    largura da peça: largura x preço do metro, por peça. Um tipo por item.
-   Valores = os da Eclipse Cortinas (71,00 / 119,20 / 170,00) com 10% a menos (÷ 1,10). */
+   Valores = tabela de revenda Eclipse/CH Queiroz 2026.2 x 1,80: PVC 40,70, Alumínio Boleado branco 62,96
+   e Box 70 branco 134,66 o metro. */
 const BANDOS = [
-  { id: "pvc",     nome: "PVC",     texto: "bandô PVC",     preco: 64.55 },
-  { id: "boleado", nome: "Boleado", texto: "bandô boleado", preco: 108.36 },
-  { id: "box",     nome: "Box",     texto: "bandô box",     preco: 154.55 },
+  { id: "pvc",     nome: "PVC",     texto: "bandô PVC",     preco: 73.26 },
+  { id: "boleado", nome: "Boleado", texto: "bandô boleado", preco: 113.33 },
+  { id: "box",     nome: "Box",     texto: "bandô box",     preco: 242.39 },
 ];
 const GRUPOS_COM_BANDO = ["Cortinas", "Persianas"];
 
 /* Motor e controle da rolô com tubo R43 (motorizada): aparecem só quando o tubo é R43.
-   Valores = tabela de motorização Emteco ao consumidor final, motor de controle remoto (revenda 2024.1 x 1,80).
+   Valores = tabela de revenda Eclipse/CH Queiroz 2026.2 x 1,80 (motor 6Nm 789,00; 10Nm 804,35;
+   20Nm 1.164,36; 50Nm 1.304,08, com controle; o 6Nm só tem preço Wi-Fi na tabela).
    Motor: por peça (x qtd). Controle (opcional, nenhum vem marcado): mono canal um por peça (x qtd);
    multicanal (6 ou 16 canais): um só para o item, comanda várias cortinas. */
 const MOTORES = [
-  { id: "6nm",  nome: "Motor 6Nm",  preco: 1412.96 },
-  { id: "10nm", nome: "Motor 10Nm", preco: 1535.29 },
-  { id: "20nm", nome: "Motor 20Nm", preco: 2069.10 },
-  { id: "50nm", nome: "Motor 50Nm", preco: 2415.51 },
+  { id: "6nm",  nome: "Motor 6Nm",  preco: 1420.20 },
+  { id: "10nm", nome: "Motor 10Nm", preco: 1447.83 },
+  { id: "20nm", nome: "Motor 20Nm", preco: 2095.85 },
+  { id: "50nm", nome: "Motor 50Nm", preco: 2347.34 },
 ];
 // Trilho motorizado (cortina de tecido): trilho por metro linear da largura + motor
 // (escolhido como no R43, um por peça) + controle opcional. Valores da mesma tabela Emteco.
@@ -124,12 +126,14 @@ const condicoesPagamento = (total) => {
      A margem mínima vale para todos os orçamentos e fica guardada neste aparelho. */
 /* Fornecedores: escolhidos dentro da caixa da margem. "divisor" = quantas vezes o preço de venda da
    tabela está acima do custo desse fornecedor (custo = venda ÷ divisor). "modelos" muda o divisor de um
-   modelo só (ex.: { "Cortina rolô": 1.9 }). divisor null = fornecedor ainda sem tabela: o gerador não
+   modelo só (ex.: { "Cortina rolô": 1.9 }). "cobre" = modelos que estão na tabela do fornecedor (sem
+   "cobre", todos); os outros ficam sem custo estimado. divisor null = fornecedor ainda sem tabela: o gerador não
    inventa custo, e a margem só aparece quando o custo de cada item for escrito à mão. */
 const FORNECEDORES = [
-  { id: "emteco", nome: "Emteco", divisor: 1.8 }, // tabela de venda = revenda Emteco x 1,80
+  // Tabela de revenda Eclipse/CH Queiroz 2026.2: a tabela de venda do gerador é ela x 1,80.
+  // Só os modelos dela têm custo; os outros (tecido, persianas, toldo, valor fixo) pedem o custo à mão.
+  { id: "chqueiroz", nome: "CH Queiroz", divisor: 1.8, cobre: ["Cortina rolô", "Cortina painel", "Cortina painel romano", "Cortina romana", "Cortina double vision", "Trilho motorizado"] },
   { id: "okina", nome: "Okina", divisor: null },
-  { id: "chqueiroz", nome: "CH Queiroz", divisor: null },
   { id: "decore", nome: "Decore", divisor: null },
 ];
 const MARGEM_MINIMA_PADRAO = 30;
@@ -690,7 +694,7 @@ function calcularTotais(campos, listaDeItens) {
 
 // Custo estimado de um item pela tabela (ver "Margem do orçamento" lá em cima)
 const fornecedorAtual = () => FORNECEDORES.find((f) => f.id === form.fornecedor.value) || FORNECEDORES[0];
-const divisorDe = (f, m) => (f.modelos && m && f.modelos[m.nome]) || f.divisor;
+const divisorDe = (f, m) => (f.cobre && !(m && f.cobre.includes(m.nome)) ? null : (f.modelos && m && f.modelos[m.nome]) || f.divisor);
 function custoEstimado(d, f) {
   const m = MODELOS[d.modelo];
   if (!m) return 0;
@@ -750,7 +754,7 @@ function atualizarMargem(t) {
     document.querySelector("#m-desconto").textContent = "—";
     document.querySelector("#m-desconto-valor").textContent = "";
     document.querySelector("#dica-margem").textContent =
-      `Falta o custo de ${g.faltando === 1 ? "1 item" : `${g.faltando} itens`}. ${f.divisor ? "" : `${f.nome} ainda não tem tabela de custo cadastrada. `}` +
+      `Falta o custo de ${g.faltando === 1 ? "1 item" : `${g.faltando} itens`}. ${f.divisor ? `${g.faltando === 1 ? "Ele não está" : "Eles não estão"} na tabela ${f.nome}. ` : `${f.nome} ainda não tem tabela de custo cadastrada. `}` +
       "Escreva o custo no campo Custo interno de cada item, ou escolha um fornecedor com tabela.";
     return;
   }
