@@ -1306,7 +1306,7 @@
     const montador = document.createElement("input");
     montador.type = "text";
     montador.maxLength = 40;
-    montador.placeholder = "Nome de quem monta";
+    montador.placeholder = "Nome";
     montador.autocomplete = "off";
     montador.value = o.montador || "";
     montador.setAttribute("list", listaMontadores());
@@ -1416,6 +1416,145 @@
     li.append(topo, cliente, info, caixaInst, acoes);
     return li;
   }
+
+  /* ---------- Rota da instalação: ordem de visita pelo bairro (js/rota.js) ----------
+     Cada pedido fica na posição aproximada do bairro dele. A rota sai do endereço de saída
+     (cadastrado na tela, guardado no aparelho) e vai sempre para o pedido mais perto do anterior.
+     O caminho rua por rua fica com o Google Maps. */
+  const CHAVE_SAIDA = `${CHAVE_TELA.replace(/-tela$/, "")}-rota-saida`;
+  const ROTA = window.ROTA || { bairros: {}, apelidos: {}, saida: { endereco: "", bairro: "" }, cidade: "" };
+  // "Conj. Ceará 2" = "Conjunto Ceará II"; "Jd." = "Jardim"; "Pq." = "Parque"
+  const semAcento = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/\bconj\b/g, "conjunto").replace(/\bjd\b/g, "jardim").replace(/\bpq\b/g, "parque").replace(/ 2$/, " ii").replace(/ 1$/, " i");
+  const BAIRROS = new Map();
+  Object.entries(ROTA.bairros || {}).forEach(([nome, pos]) => BAIRROS.set(semAcento(nome), { nome, pos }));
+  Object.entries(ROTA.apelidos || {}).forEach(([apelido, nome]) => {
+    const b = BAIRROS.get(semAcento(nome));
+    if (b && !BAIRROS.has(semAcento(apelido))) BAIRROS.set(semAcento(apelido), b);
+  });
+  // Nomes mais compridos primeiro: "Praia do Futuro II" antes de "Praia do Futuro"
+  const CHAVES_BAIRROS = [...BAIRROS.keys()].sort((a, b) => b.length - a.length);
+  // Bairro conhecido pelo campo Bairro; se não, procura o nome do bairro no endereço
+  function bairroDe(...textos) {
+    for (const t of textos) {
+      const k = semAcento(t);
+      if (!k) continue;
+      if (BAIRROS.has(k)) return BAIRROS.get(k);
+      const achou = CHAVES_BAIRROS.find((c) => c.length > 3 && ` ${k} `.includes(` ${c} `));
+      if (achou) return BAIRROS.get(achou);
+    }
+    return null;
+  }
+  function lerSaida() {
+    try { return { ...ROTA.saida, ...(JSON.parse(localStorage.getItem(CHAVE_SAIDA)) || {}) }; } catch (e) { return { ...ROTA.saida }; }
+  }
+  function guardarSaida(saida) {
+    try { localStorage.setItem(CHAVE_SAIDA, JSON.stringify(saida)); } catch (e) {}
+  }
+  // Distância em km (em linha reta, vezes 1,3 para lembrar que a rua não é reta)
+  function km([a1, o1], [a2, o2]) {
+    const r = Math.PI / 180, dA = (a2 - a1) * r, dO = (o2 - o1) * r;
+    const h = Math.sin(dA / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) ** 2;
+    return 6371 * 2 * Math.asin(Math.sqrt(h)) * 1.3;
+  }
+  const lugarDe = (o) => { const e = extrasDoDoc(o); return bairroDe(o.bairro, e.endereco); };
+  // Ordem de visita: do ponto de partida, sempre o mais perto; os sem bairro conhecido vão no fim
+  function ordenarRota(pedidos, inicio) {
+    const conhecidos = [], semLugar = [];
+    pedidos.forEach((o) => { const l = lugarDe(o); if (l) conhecidos.push({ o, l }); else semLugar.push(o); });
+    const ordem = [];
+    let aqui = inicio;
+    while (conhecidos.length) {
+      let i = 0;
+      if (aqui) conhecidos.forEach((c, j) => { if (km(aqui, c.l.pos) < km(aqui, conhecidos[i].l.pos)) i = j; });
+      const [c] = conhecidos.splice(i, 1);
+      ordem.push({ o: c.o, bairro: c.l.nome, km: aqui ? km(aqui, c.l.pos) : null });
+      aqui = c.l.pos;
+    }
+    semLugar.forEach((o) => ordem.push({ o, bairro: "", km: null }));
+    return { ordem, fim: aqui };
+  }
+  // Endereço para o Google Maps: rua, bairro e cidade
+  function enderecoMapa(endereco, bairro, cidade) {
+    return [endereco, bairro, cidade || ROTA.cidade].map((t) => String(t || "").trim()).filter(Boolean).join(", ");
+  }
+  function linkRota(paradas) {
+    const saida = lerSaida();
+    const lugares = paradas.slice(0, 10).map(({ o }) => { const e = extrasDoDoc(o); return enderecoMapa(e.endereco, o.bairro, e.cidade); });
+    const u = new URL("https://www.google.com/maps/dir/");
+    u.searchParams.set("api", "1");
+    u.searchParams.set("origin", enderecoMapa(saida.endereco, saida.bairro));
+    u.searchParams.set("destination", lugares[lugares.length - 1]);
+    if (lugares.length > 1) u.searchParams.set("waypoints", lugares.slice(0, -1).join("|"));
+    u.searchParams.set("travelmode", "driving");
+    return u.toString();
+  }
+  // Botão "Abrir rota no Google Maps" (na demonstração, só explica)
+  function botaoRota(paradas, texto = "Abrir rota no Google Maps") {
+    if (!paradas.length) return null;
+    if (ROTA.mapas === false) {
+      return botao(texto, "btn btn--linha agenda__rota", () => avisoTela("Na demonstração os endereços são de exemplo. No sistema de verdade, este botão abre a rota no Google Maps, já na ordem de visita.", true));
+    }
+    const a = document.createElement("a");
+    a.className = "btn btn--linha agenda__rota";
+    a.href = linkRota(paradas);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = paradas.length > 10 ? `${texto} (10 primeiras)` : texto;
+    return a;
+  }
+  // Caixa "Saída da rota": endereço e bairro de onde o montador sai
+  function desenharSaida() {
+    const caixa = document.querySelector("#rota-saida");
+    if (!caixa) return;
+    const saida = lerSaida();
+    const conhecido = bairroDe(saida.bairro, saida.endereco);
+    if (caixa.dataset.pronto) {
+      caixa.querySelector(".rota-saida__aviso").textContent = conhecido ? "" : "Bairro não encontrado: a rota começa pelo primeiro pedido.";
+      return;
+    }
+    caixa.dataset.pronto = "1";
+    const titulo = document.createElement("strong");
+    titulo.className = "rota-saida__titulo";
+    titulo.textContent = "Saída da rota";
+    const campoEnd = document.createElement("input");
+    campoEnd.placeholder = "Endereço (rua e número)";
+    campoEnd.value = saida.endereco || "";
+    campoEnd.setAttribute("aria-label", "Endereço de saída da rota");
+    const campoBairro = document.createElement("input");
+    campoBairro.placeholder = "Bairro";
+    campoBairro.value = saida.bairro || "";
+    campoBairro.setAttribute("aria-label", "Bairro de saída da rota");
+    const lista = document.createElement("datalist");
+    lista.id = "lista-bairros-rota";
+    lista.replaceChildren(...Object.keys(ROTA.bairros || {}).sort((a, b) => a.localeCompare(b, "pt-BR")).map((n) => new Option(n)));
+    campoBairro.setAttribute("list", lista.id);
+    const aviso = document.createElement("span");
+    aviso.className = "rota-saida__aviso";
+    aviso.textContent = conhecido ? "" : "Bairro não encontrado: a rota começa pelo primeiro pedido.";
+    const salvar = () => {
+      const nova = { endereco: campoEnd.value.trim().slice(0, 120), bairro: campoBairro.value.trim().slice(0, 60) };
+      const atual = lerSaida();
+      if (nova.endereco === atual.endereco && nova.bairro === atual.bairro) return;
+      guardarSaida(nova);
+      avisoTela(`Saída da rota: ${[nova.endereco, nova.bairro].filter(Boolean).join(", ") || "sem endereço"}. (Guardada neste aparelho.)`, true);
+      desenharPainel();
+    };
+    [campoEnd, campoBairro].forEach((c) => {
+      c.addEventListener("change", salvar);
+      c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); c.blur(); } });
+    });
+    caixa.append(titulo, campoEnd, campoBairro, lista, aviso);
+  }
+  // Etiqueta "1º · Bairro · 3 km" na ficha
+  function etiquetaRota(p, i) {
+    const e = document.createElement("span");
+    e.className = `prazo ficha__rota${p.bairro ? "" : " ficha__rota--sem"}`;
+    e.textContent = p.bairro
+      ? `${i + 1}º na rota · ${p.bairro}${p.km !== null ? ` · ${p.km < 1 ? "menos de 1 km" : `${Math.round(p.km)} km`}` : ""}`
+      : `${i + 1}º · sem bairro conhecido (fica no fim)`;
+    return e;
+  }
   let semDataAberto = false;
   function desenharInstalacao(docs) {
     const caixaKpis = document.querySelector("#kpis-instalacao");
@@ -1458,11 +1597,23 @@
     n.agendados.filter((o) => diasAte(o.instalacao) >= 0).sort((a, b) => a.instalacao.localeCompare(b.instalacao))
       .forEach((o) => { if (!porDia.has(o.instalacao)) porDia.set(o.instalacao, []); porDia.get(o.instalacao).push(o); });
     const blocos = [];
-    const lista = (itens, vazio) => {
+    desenharSaida();
+    const saida = lerSaida();
+    const inicio = (bairroDe(saida.bairro, saida.endereco) || {}).pos || null;
+    // Lista de fichas; com "rota" ([{ o, bairro, km }] já na ordem), cada ficha leva o nº da visita
+    const lista = (itens, vazio, rota = null, comeco = 0) => {
       const ul = document.createElement("ul");
       ul.className = "coluna__lista";
-      itens.sort((a, b) => String(a.cliente || "").localeCompare(String(b.cliente || ""), "pt-BR")).forEach((o) => ul.appendChild(fichaInstalacao(o)));
-      if (!itens.length) ul.appendChild(itemVazio(vazio));
+      if (rota) {
+        rota.forEach((p, i) => {
+          const li = fichaInstalacao(p.o);
+          li.insertBefore(etiquetaRota(p, comeco + i), li.children[2]);
+          ul.appendChild(li);
+        });
+      } else {
+        itens.sort((a, b) => String(a.cliente || "").localeCompare(String(b.cliente || ""), "pt-BR")).forEach((o) => ul.appendChild(fichaInstalacao(o)));
+      }
+      if (!(rota || itens).length) ul.appendChild(itemVazio(vazio));
       return ul;
     };
     const blocoDia = (titulo, sub, classe, itens) => {
@@ -1492,23 +1643,34 @@
       const sec = blocoDia(titulo, `${reais.format(somaTotais(itens))}${falta ? ` · receber no dia ${reais.format(falta)}` : ""}`, d === 0 ? "agenda__dia--hoje" : "", itens);
       const periodos = document.createElement("div");
       periodos.className = "agenda__periodos";
+      // Rota do dia: manhã a partir da saída, a tarde continua de onde a manhã parou, e os sem período no fim
+      const rotaDia = [];
+      let aqui = inicio;
+      const porPeriodo = {};
+      ["manha", "tarde", ""].forEach((chave) => {
+        const r = ordenarRota(itens.filter((o) => (o.periodo || "") === chave), aqui);
+        porPeriodo[chave] = { ordem: r.ordem, comeco: rotaDia.length };
+        rotaDia.push(...r.ordem);
+        aqui = r.fim || aqui;
+      });
       [["manha", "Manhã"], ["tarde", "Tarde"]].forEach(([chave, nome]) => {
         const col = document.createElement("div");
         col.className = "agenda__periodo";
         const h4 = document.createElement("h4");
         h4.textContent = nome;
-        col.append(h4, lista(itens.filter((o) => o.periodo === chave), nome === "Manhã" ? "Manhã livre" : "Tarde livre"));
+        col.append(h4, lista([], nome === "Manhã" ? "Manhã livre" : "Tarde livre", porPeriodo[chave].ordem, porPeriodo[chave].comeco));
         periodos.appendChild(col);
       });
-      const semPeriodo = itens.filter((o) => !o.periodo);
-      if (semPeriodo.length) {
+      if (porPeriodo[""].ordem.length) {
         const col = document.createElement("div");
         col.className = "agenda__periodo agenda__periodo--sem";
         const h4 = document.createElement("h4");
         h4.textContent = "Falta escolher manhã ou tarde";
-        col.append(h4, lista(semPeriodo, ""));
+        col.append(h4, lista([], "", porPeriodo[""].ordem, porPeriodo[""].comeco));
         periodos.appendChild(col);
       }
+      const b = botaoRota(rotaDia);
+      if (b) sec.appendChild(b);
       sec.appendChild(periodos);
       blocos.push(sec);
     });
@@ -1517,16 +1679,28 @@
     const ordem = (o) => (o.status === "Pronto" ? 0 : o.status === "Em produção" ? 1 : 2);
     const semData = n.semData.slice().sort((a, b) => ordem(a) - ordem(b) || dataDoc(a).localeCompare(dataDoc(b)));
     const max = telaEstreita.matches ? 4 : 8;
-    const secSem = blocoDia("Sem data de instalação", n.prontosSemData.length
+    const secSem = blocoDia("Sem data de instalação", n.prontosSemData.length > 1 ? "Os que ainda estão em produção e a produzir também podem ser agendados." : n.prontosSemData.length
       ? `${plural(n.prontosSemData.length, "pronto esperando", "prontos esperando")} data; depois os que ainda estão em produção.`
       : "Os pedidos em produção também podem ser agendados.", "agenda__dia--sem", semData);
+    // Prontos sem data: em ordem de rota a partir da saída, para agendar os vizinhos juntos
+    const rotaProntos = ordenarRota(semData.filter((o) => o.status === "Pronto"), inicio).ordem;
+    if (rotaProntos.length > 1) {
+      const sec = blocoDia("Prontos em ordem de rota", "Sugestão de ordem de visita a partir da saída, pelo bairro de cada cliente: os que estão em sequência ficam perto um do outro e podem ir no mesmo dia.", "agenda__dia--rota", rotaProntos);
+      const b = botaoRota(rotaProntos, "Ver esta rota no Google Maps");
+      if (b) sec.appendChild(b);
+      const ul = lista([], "", rotaProntos);
+      ul.classList.add("agenda__grade");
+      sec.appendChild(ul);
+      blocos.push(sec);
+    }
+    const restoSem = rotaProntos.length > 1 ? semData.filter((o) => o.status !== "Pronto") : semData;
     const ulSem = document.createElement("ul");
     ulSem.className = "coluna__lista agenda__grade";
-    ulSem.replaceChildren(...(semDataAberto ? semData : semData.slice(0, max)).map(fichaInstalacao));
-    if (!semData.length) ulSem.appendChild(itemVazio("Todos os pedidos têm data de instalação."));
+    ulSem.replaceChildren(...(semDataAberto ? restoSem : restoSem.slice(0, max)).map(fichaInstalacao));
+    if (!restoSem.length) ulSem.appendChild(itemVazio(semData.length ? "Os prontos estão na rota acima." : "Todos os pedidos têm data de instalação."));
     secSem.appendChild(ulSem);
-    if (semData.length > max) {
-      secSem.appendChild(botao(semDataAberto ? "Mostrar menos" : `Mostrar mais ${semData.length - max}`, "link-botao", () => { semDataAberto = !semDataAberto; desenharPainel(); }));
+    if (restoSem.length > max) {
+      secSem.appendChild(botao(semDataAberto ? "Mostrar menos" : `Mostrar mais ${restoSem.length - max}`, "link-botao", () => { semDataAberto = !semDataAberto; desenharPainel(); }));
     }
     agenda.replaceChildren(...blocos, secSem);
     // Recibos que ainda não foram lidos: lê (uma vez) e redesenha com o que falta receber
