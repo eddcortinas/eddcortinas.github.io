@@ -416,6 +416,23 @@ body.bloqueado .app { display: none; }
 .agenda__dia--rota { border-top-color: var(--laranja); }
 .agenda__dia .agenda__rota { display: inline-block; margin: 0 0 12px; padding: 6px 14px; font-size: .82rem; text-decoration: none; }
 .ficha .ficha__rota { justify-self: start; background: var(--azul-claro); color: #1c3a8f; }
+.rota-saida__pordia { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 700; color: var(--suave); }
+.rota-saida__pordia select { width: auto; padding: 5px 8px; font-size: .85rem; }
+.rota-sug__intro h3 { margin: 6px 0 2px; font-size: 1.05rem; color: var(--grafite); }
+.rota-sug__grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.rota-sug__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.rota-sug__campos label { display: grid; gap: 3px; font-size: .78rem; font-weight: 700; color: var(--suave); }
+.rota-sug__campos input { min-width: 0; padding: 6px 8px; font-size: .85rem; }
+.rota-sug__lista { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.rota-sug__lista li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 12px; background: var(--campo); }
+.rota-sug__lista label { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; cursor: pointer; min-width: 0; }
+.rota-sug__lista input[type="checkbox"] { grid-row: span 2; width: 20px; height: 20px; accent-color: var(--azul); }
+.rota-sug__nome { font-weight: 700; color: var(--azul); overflow-wrap: anywhere; }
+.rota-sug__lista small { font-size: .75rem; color: var(--suave); }
+.rota-sug__lista .link-botao { padding: 0; font-size: .8rem; }
+.rota-sug__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.rota-sug__acoes .agenda__rota { margin: 0; }
+@media (max-width: 760px) { .rota-sug__grade { grid-template-columns: 1fr; } }
 .ficha .ficha__rota--sem { background: var(--areia-escura); color: var(--suave); }
 .ficha .ficha__pagamento--falta { background: var(--laranja-claro); color: var(--laranja-texto); }
 @media (max-width: 760px) {

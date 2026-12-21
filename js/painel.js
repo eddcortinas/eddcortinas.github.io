@@ -1536,7 +1536,7 @@
       const nova = { endereco: campoEnd.value.trim().slice(0, 120), bairro: campoBairro.value.trim().slice(0, 60) };
       const atual = lerSaida();
       if (nova.endereco === atual.endereco && nova.bairro === atual.bairro) return;
-      guardarSaida(nova);
+      guardarSaida({ ...atual, ...nova });
       avisoTela(`Saída da rota: ${[nova.endereco, nova.bairro].filter(Boolean).join(", ") || "sem endereço"}. (Guardada neste aparelho.)`, true);
       desenharPainel();
     };
@@ -1544,7 +1544,114 @@
       c.addEventListener("change", salvar);
       c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); c.blur(); } });
     });
-    caixa.append(titulo, campoEnd, campoBairro, lista, aviso);
+    // Quantas instalações cabem num dia (para as rotas sugeridas dos prontos)
+    const rotuloDia = document.createElement("label");
+    rotuloDia.className = "rota-saida__pordia";
+    const selDia = document.createElement("select");
+    selDia.setAttribute("aria-label", "Instalações por dia nas rotas sugeridas");
+    for (let i = 1; i <= 8; i++) selDia.appendChild(new Option(String(i), String(i)));
+    selDia.value = String(porDiaRota());
+    selDia.addEventListener("change", () => { guardarSaida({ ...lerSaida(), porDia: Number(selDia.value) }); desenharPainel(); });
+    rotuloDia.append("Por dia", selDia);
+    caixa.append(titulo, campoEnd, campoBairro, rotuloDia, lista, aviso);
+  }
+  const porDiaRota = () => Math.min(8, Math.max(1, Number(lerSaida().porDia) || 4));
+
+  /* Rotas sugeridas dos prontos sem data: a rota dos prontos cortada em dias (o "Por dia" da saída),
+     a partir do próximo dia (pula domingo). Em cada dia, você marca os clientes que já combinou,
+     escolhe o dia e o montador e agenda os marcados de uma vez (primeira metade de manhã, o resto à tarde). */
+  const marcadosRota = new Set();
+  function proximosDias(n) {
+    const dias = [];
+    let d = hoje();
+    while (dias.length < n) {
+      d = somarDias(d, 1);
+      if (paraData(d).getDay() !== 0) dias.push(d);
+    }
+    return dias;
+  }
+  function blocoRotaSugerida(paradas, indice, diaSugerido, comeco) {
+    const sec = document.createElement("section");
+    sec.className = "agenda__dia agenda__dia--rota rota-sug";
+    const cab = document.createElement("div");
+    cab.className = "coluna__topo";
+    const h3 = document.createElement("h3");
+    h3.textContent = `Rota sugerida ${indice + 1}`;
+    const qtd = document.createElement("span");
+    qtd.className = "coluna__qtd";
+    qtd.textContent = String(paradas.length);
+    cab.append(h3, qtd);
+    const bairros = [...new Set(paradas.map((p) => p.bairro).filter(Boolean))];
+    const falta = faltaReceber(paradas.map((p) => p.o));
+    sec.append(cab, paragrafo("coluna__soma", [bairros.join(", ") || "Sem bairro conhecido", reais.format(somaTotais(paradas.map((p) => p.o))), falta ? `receber ${reais.format(falta)}` : ""].filter(Boolean).join(" · ")));
+    // Dia e montador da rota
+    const campos = document.createElement("div");
+    campos.className = "rota-sug__campos";
+    const rDia = document.createElement("label");
+    const dia = document.createElement("input");
+    dia.type = "date";
+    dia.value = diaSugerido;
+    rDia.append("Dia", dia);
+    const rMont = document.createElement("label");
+    const mont = document.createElement("input");
+    mont.type = "text";
+    mont.maxLength = 40;
+    mont.placeholder = "Nome";
+    mont.setAttribute("list", listaMontadores());
+    rMont.append("Montador", mont);
+    campos.append(rDia, rMont);
+    // Clientes em ordem de visita, com a caixinha de "combinado"
+    const manha = Math.ceil(paradas.length / 2);
+    const ul = document.createElement("ul");
+    ul.className = "rota-sug__lista";
+    const caixas = paradas.map((p, i) => {
+      const li = document.createElement("li");
+      const rotulo = document.createElement("label");
+      const cx = document.createElement("input");
+      cx.type = "checkbox";
+      cx.checked = marcadosRota.has(p.o.id);
+      cx.addEventListener("change", () => { if (cx.checked) marcadosRota.add(p.o.id); else marcadosRota.delete(p.o.id); atualizarBotao(); });
+      const nome = document.createElement("span");
+      nome.className = "rota-sug__nome";
+      nome.textContent = `${comeco + i + 1}º ${p.o.cliente || "sem nome"}`;
+      const det = document.createElement("small");
+      const e = extrasDoDoc(p.o);
+      det.textContent = [p.bairro || "sem bairro conhecido", p.km !== null ? (p.km < 1 ? "menos de 1 km" : `${Math.round(p.km)} km`) : "",
+        i < manha ? "manhã" : "tarde", e.telefone ? `tel. ${e.telefone}` : "", p.o.numero].filter(Boolean).join(" · ");
+      rotulo.append(cx, nome, det);
+      const abrir = botao("Abrir", "link-botao", () => abrirSalvo(p.o.id, p.o.total));
+      li.append(rotulo, abrir);
+      ul.appendChild(li);
+      return { cx, p, periodo: i < manha ? "manha" : "tarde" };
+    });
+    const acoes = document.createElement("div");
+    acoes.className = "rota-sug__acoes";
+    const agendar = botao("", "btn btn--primario", async () => {
+      const marcados = caixas.filter((c) => c.cx.checked);
+      if (!marcados.length) return avisoTela("Marque os clientes que já combinaram a instalação.", false);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dia.value)) return avisoTela("Escolha o dia da instalação.", false);
+      agendar.disabled = true;
+      const quem = mont.value.replace(/\s+/g, " ").trim();
+      let ok = 0, local = false, erro = "";
+      for (const c of marcados) {
+        const res = await mudarInstalacao(c.p.o, dia.value, c.periodo, quem || c.p.o.montador);
+        if (res.ok) { ok++; local = local || res.local; marcadosRota.delete(c.p.o.id); } else erro = res.erro;
+      }
+      avisoTela(ok
+        ? `${plural(ok, "instalação agendada", "instalações agendadas")} para ${dataBR(dia.value)}${quem ? ` com ${quem}` : ""}.${local ? " (Guardado só neste aparelho por enquanto.)" : ""}${erro ? ` Algumas não deram certo: ${erro}` : ""}`
+        : erro || "Não deu certo, tente de novo.", !!ok);
+      desenharPainel();
+    });
+    const atualizarBotao = () => {
+      const n = caixas.filter((c) => c.cx.checked).length;
+      agendar.textContent = n ? `Agendar ${plural(n, "marcado", "marcados")}` : "Agendar os marcados";
+    };
+    atualizarBotao();
+    acoes.appendChild(agendar);
+    const mapa = botaoRota(paradas, "Google Maps");
+    if (mapa) acoes.appendChild(mapa);
+    sec.append(campos, ul, acoes);
+    return sec;
   }
   // Etiqueta "1º · Bairro · 3 km" na ficha
   function etiquetaRota(p, i) {
@@ -1683,17 +1790,24 @@
       ? `${plural(n.prontosSemData.length, "pronto esperando", "prontos esperando")} data; depois os que ainda estão em produção.`
       : "Os pedidos em produção também podem ser agendados.", "agenda__dia--sem", semData);
     // Prontos sem data: em ordem de rota a partir da saída, para agendar os vizinhos juntos
+    // Rotas sugeridas: os prontos cortados em dias, cada dia continuando de onde o anterior parou na rota
     const rotaProntos = ordenarRota(semData.filter((o) => o.status === "Pronto"), inicio).ordem;
-    if (rotaProntos.length > 1) {
-      const sec = blocoDia("Prontos em ordem de rota", "Sugestão de ordem de visita a partir da saída, pelo bairro de cada cliente: os que estão em sequência ficam perto um do outro e podem ir no mesmo dia.", "agenda__dia--rota", rotaProntos);
-      const b = botaoRota(rotaProntos, "Ver esta rota no Google Maps");
-      if (b) sec.appendChild(b);
-      const ul = lista([], "", rotaProntos);
-      ul.classList.add("agenda__grade");
-      sec.appendChild(ul);
-      blocos.push(sec);
+    if (rotaProntos.length) {
+      const porDia = porDiaRota();
+      const grupos = [];
+      for (let i = 0; i < rotaProntos.length; i += porDia) grupos.push({ paradas: rotaProntos.slice(i, i + porDia), comeco: i });
+      const dias = proximosDias(grupos.length);
+      const intro = document.createElement("section");
+      intro.className = "rota-sug__intro";
+      intro.append(Object.assign(document.createElement("h3"), { textContent: "Possíveis rotas dos dias (prontos sem data)" }),
+        paragrafo("coluna__soma", `Os prontos em ordem de visita a partir da saída, ${plural(porDia, "cliente", "clientes")} por dia (troque em "Por dia", no alto). Marque os clientes que você já combinou, confira o dia e o montador e toque em "Agendar".`));
+      blocos.push(intro);
+      const grade = document.createElement("div");
+      grade.className = "rota-sug__grade";
+      grupos.forEach((g, i) => grade.appendChild(blocoRotaSugerida(g.paradas, i, dias[i], g.comeco)));
+      blocos.push(grade);
     }
-    const restoSem = rotaProntos.length > 1 ? semData.filter((o) => o.status !== "Pronto") : semData;
+    const restoSem = rotaProntos.length ? semData.filter((o) => o.status !== "Pronto") : semData;
     const ulSem = document.createElement("ul");
     ulSem.className = "coluna__lista agenda__grade";
     ulSem.replaceChildren(...(semDataAberto ? restoSem : restoSem.slice(0, max)).map(fichaInstalacao));
