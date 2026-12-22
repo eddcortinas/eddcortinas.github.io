@@ -376,6 +376,20 @@
           </section>
 
 
+          <!-- Nota fiscal (NF-e): prévia com o cliente e os itens acima; o servidor da nota assina e manda para a Sefaz -->
+          <section class="bloco nota" id="bloco-nota">
+            <div class="bloco__titulo">
+              <h2>Nota fiscal <span class="nota__selo" id="nota-selo">TESTE</span></h2>
+              <span class="dica">Usa o cliente e os itens lá de cima. Abre uma prévia para conferir antes de mandar para a Sefaz.</span>
+            </div>
+            <input type="hidden" name="notasFiscais">
+            <ul class="nota__lista" id="nota-lista"></ul>
+            <div class="recibo__acoes nota__acoes">
+              <button type="button" class="btn btn--linha" id="abrir-fiscal">Cadastro fiscal</button>
+              <button type="button" class="btn btn--primario" id="abrir-nota">Emitir nota</button>
+            </div>
+          </section>
+
           <p class="erro" id="erro" role="alert" hidden></p>
 
           <div class="acoes">
@@ -549,6 +563,73 @@
   </div>
 
   <!-- Só para o administrador: quem pode usar o gerador -->
+  <!-- Prévia da nota fiscal: confere e corrige antes de mandar para a Sefaz -->
+  <dialog class="acessos nota-previa" id="painel-nota">
+    <div class="acessos__topo">
+      <h2>Prévia da nota fiscal</h2>
+      <button type="button" class="acessos__fechar" id="fechar-nota" aria-label="Fechar">✕</button>
+    </div>
+    <p class="nota__aviso" id="nota-ambiente">Ambiente de TESTE da Sefaz: a nota não tem valor fiscal.</p>
+    <h3>Cliente</h3>
+    <div class="grade grade--4">
+      <label class="col-2">Nome / Razão social<input id="nf-nome"></label>
+      <label>CPF / CNPJ<input id="nf-doc" inputmode="numeric"></label>
+      <label>E-mail (opcional)<input id="nf-email" type="email"></label>
+      <label class="col-2">Rua<input id="nf-rua"></label>
+      <label>Número<input id="nf-numero" placeholder="S/N"></label>
+      <label>Complemento<input id="nf-compl"></label>
+      <label>Bairro<input id="nf-bairro"></label>
+      <label>Cidade (CE)<input id="nf-cidade"></label>
+      <label>CEP<input id="nf-cep" inputmode="numeric" maxlength="9"></label>
+      <label>Inscrição estadual<input id="nf-ie" placeholder="Só se for empresa contribuinte"></label>
+    </div>
+    <h3>Itens</h3>
+    <div class="nota__itens" id="nf-itens"></div>
+    <div class="grade grade--4 nota__totais">
+      <label>Forma de pagamento
+        <select id="nf-pagamento">
+          <option>Pix</option>
+          <option>Dinheiro</option>
+          <option>Cartão de crédito</option>
+          <option>Cartão de débito</option>
+          <option>Transferência</option>
+          <option>Boleto</option>
+        </select>
+      </label>
+      <p><span>Produtos</span><strong id="nf-produtos">R$ 0,00</strong></p>
+      <p><span>Frete / desconto</span><strong id="nf-ajustes">R$ 0,00</strong></p>
+      <p><span>Total da nota</span><strong id="nf-total">R$ 0,00</strong></p>
+    </div>
+    <details class="nota__config">
+      <summary>Servidor da nota</summary>
+      <div class="grade grade--4">
+        <label class="col-2">Endereço do servidor<input id="nf-servidor" placeholder="https://edd-nfe....workers.dev" autocomplete="off"></label>
+        <label>Senha da nota<input id="nf-senha" type="password" autocomplete="off"></label>
+        <button type="button" class="btn btn--linha" id="nf-testar">Testar conexão</button>
+      </div>
+      <p class="dica">Fica guardado só neste aparelho.</p>
+    </details>
+    <p class="erro" id="nf-msg" role="status" hidden></p>
+    <div class="recibo__acoes">
+      <button type="button" class="btn btn--primario" id="nf-enviar">Enviar para a Sefaz</button>
+    </div>
+  </dialog>
+
+  <!-- Cadastro fiscal: perfis com NCM e CFOP que os itens usam na nota -->
+  <dialog class="acessos nota-previa" id="painel-fiscal">
+    <div class="acessos__topo">
+      <h2>Cadastro fiscal</h2>
+      <button type="button" class="acessos__fechar" id="fechar-fiscal" aria-label="Fechar">✕</button>
+    </div>
+    <p class="dica">Cada perfil tem o NCM e o CFOP do produto. Na nota, cada item já vem com o perfil do grupo dele (cortinas, persianas, toldos) e dá para trocar na prévia. Confira os códigos com o contador.</p>
+    <div class="fiscal__lista" id="fiscal-lista"></div>
+    <p class="erro" id="fiscal-msg" role="status" hidden></p>
+    <div class="recibo__acoes nota__acoes">
+      <button type="button" class="btn btn--linha" id="fiscal-novo">Novo perfil</button>
+      <button type="button" class="btn btn--primario" id="fiscal-salvar">Salvar</button>
+    </div>
+  </dialog>
+
   <dialog class="acessos" id="painel-acessos">
     <div class="acessos__topo">
       <h2>Gerenciar acessos</h2>

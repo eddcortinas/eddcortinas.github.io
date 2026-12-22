@@ -919,3 +919,34 @@ textarea { resize: vertical; }
   .ficha:not(.ficha--aberta) .ficha__prazo { margin-top: 4px; padding-top: 0; border-top: 0; }
   .ficha:not(.ficha--aberta) .ficha__prazo .prazo { justify-self: start; }
 }
+/* Nota fiscal: bloco no documento, prévia e cadastro fiscal */
+.nota { border-left: 4px solid var(--laranja); }
+.nota .bloco__titulo { margin-bottom: 10px; }
+.nota .bloco__titulo h2 { margin-bottom: 0; }
+.nota__selo { display: inline-block; font-size: .7rem; font-style: normal; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #fdecc8; color: #8a5a00; vertical-align: middle; }
+.nota__lista { list-style: none; margin: 0; padding: 0; }
+.nota__lista li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--borda); }
+.nota__lista li span { flex: 1; min-width: 200px; }
+.nota__lista button { padding: 6px 12px; font-size: .82rem; }
+.nota__acoes { gap: 8px; }
+.nota-previa { width: min(900px, calc(100% - 24px)); max-height: calc(100vh - 32px); }
+.nota-previa h3 { font-size: .95rem; color: var(--azul); margin: 16px 0 8px; }
+.nota__aviso { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: #fdecc8; color: #6b4600; font-weight: 600; font-size: .88rem; }
+.nota__item { display: grid; grid-template-columns: 1fr auto 150px 110px 80px; gap: 8px; align-items: end; padding: 10px 0; border-top: 1px solid var(--borda); }
+.nota__item label { margin: 0; }
+.nota__qv { margin: 0 0 8px; text-align: right; font-size: .85rem; white-space: nowrap; }
+.nota__qv span { display: block; color: var(--texto-suave); }
+.nota__totais { margin-top: 12px; align-items: end; }
+.nota__totais p { margin: 0 0 8px; text-align: right; }
+.nota__totais p span { display: block; font-size: .8rem; color: var(--texto-suave); }
+.nota__config { margin-top: 14px; }
+.nota__config summary { cursor: pointer; font-weight: 600; color: var(--azul); }
+.nota__config .grade { margin-top: 10px; align-items: end; }
+.fiscal__perfil { display: grid; grid-template-columns: 1.2fr 1fr .8fr .8fr .6fr 1.2fr auto; gap: 8px; align-items: end; padding: 10px 0; border-top: 1px solid var(--borda); }
+.fiscal__perfil label { margin: 0; }
+.fiscal__perfil button { padding: 8px 10px; font-size: .8rem; }
+@media (max-width: 760px) {
+  .nota__item { grid-template-columns: 1fr 1fr; }
+  .nota__item .nota__desc { grid-column: 1 / -1; }
+  .fiscal__perfil { grid-template-columns: 1fr 1fr; }
+}
