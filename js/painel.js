@@ -1459,11 +1459,46 @@
   }
   const lugarDe = (o) => { const e = extrasDoDoc(o); return bairroDe(o.bairro, e.endereco); };
   // Ordem de visita: do ponto de partida, sempre o mais perto; os sem bairro conhecido vão no fim
+  /* Prioridade (1º, 2º, 3º...) que você escolhe para um cliente, por exemplo por causa do horário dele:
+     os com prioridade vão primeiro, nessa ordem, e o resto segue a rota pela distância. Guardada no aparelho. */
+  const CHAVE_PRIORIDADE = `${CHAVE_TELA.replace(/-tela$/, "")}-rota-prioridade`;
+  function lerPrioridades() {
+    try { return JSON.parse(localStorage.getItem(CHAVE_PRIORIDADE)) || {}; } catch (e) { return {}; }
+  }
+  const prioridadeDe = (o) => Number(lerPrioridades()[o.id]) || 0;
+  function mudarPrioridade(o, n) {
+    const g = lerPrioridades();
+    if (n) g[o.id] = n; else delete g[o.id];
+    // Esquece pedidos que já não existem
+    if (resumoPorId.size) Object.keys(g).forEach((id) => { if (!resumoPorId.has(id)) delete g[id]; });
+    try { localStorage.setItem(CHAVE_PRIORIDADE, JSON.stringify(g)); } catch (e) {}
+  }
+  function seletorPrioridade(o) {
+    const sel = document.createElement("select");
+    sel.className = "rota-prioridade";
+    sel.setAttribute("aria-label", `Prioridade na rota: ${o.cliente || "sem nome"}`);
+    sel.title = "Prioridade: quem vai primeiro, mesmo mais longe";
+    sel.appendChild(new Option("Prioridade", ""));
+    for (let i = 1; i <= 9; i++) sel.appendChild(new Option(`${i}º`, String(i)));
+    sel.value = prioridadeDe(o) ? String(prioridadeDe(o)) : "";
+    sel.addEventListener("change", () => {
+      mudarPrioridade(o, Number(sel.value) || 0);
+      avisoTela(sel.value ? `${o.cliente || "Cliente"}: prioridade ${sel.value}º na rota.` : `${o.cliente || "Cliente"}: sem prioridade, segue pela distância.`, true);
+      desenharPainel();
+    });
+    return sel;
+  }
   function ordenarRota(pedidos, inicio) {
     const conhecidos = [], semLugar = [];
-    pedidos.forEach((o) => { const l = lugarDe(o); if (l) conhecidos.push({ o, l }); else semLugar.push(o); });
     const ordem = [];
     let aqui = inicio;
+    // Primeiro os com prioridade, na ordem que você escolheu
+    pedidos.filter(prioridadeDe).sort((a, b) => prioridadeDe(a) - prioridadeDe(b)).forEach((o) => {
+      const l = lugarDe(o);
+      ordem.push({ o, bairro: l ? l.nome : "", km: l && aqui ? km(aqui, l.pos) : null, prioridade: prioridadeDe(o) });
+      if (l) aqui = l.pos;
+    });
+    pedidos.filter((o) => !prioridadeDe(o)).forEach((o) => { const l = lugarDe(o); if (l) conhecidos.push({ o, l }); else semLugar.push(o); });
     while (conhecidos.length) {
       let i = 0;
       if (aqui) conhecidos.forEach((c, j) => { if (km(aqui, c.l.pos) < km(aqui, conhecidos[i].l.pos)) i = j; });
@@ -1619,8 +1654,11 @@
       det.textContent = [p.bairro || "sem bairro conhecido", p.km !== null ? (p.km < 1 ? "menos de 1 km" : `${Math.round(p.km)} km`) : "",
         i < manha ? "manhã" : "tarde", e.telefone ? `tel. ${e.telefone}` : "", p.o.numero].filter(Boolean).join(" · ");
       rotulo.append(cx, nome, det);
-      const abrir = botao("Abrir", "link-botao", () => abrirSalvo(p.o.id, p.o.total));
-      li.append(rotulo, abrir);
+      if (p.prioridade) li.classList.add("rota-sug__prioridade");
+      const lado = document.createElement("div");
+      lado.className = "rota-sug__lado";
+      lado.append(seletorPrioridade(p.o), botao("Abrir", "link-botao", () => abrirSalvo(p.o.id, p.o.total)));
+      li.append(rotulo, lado);
       ul.appendChild(li);
       return { cx, p, periodo: i < manha ? "manha" : "tarde" };
     });
@@ -1659,8 +1697,13 @@
     e.className = `prazo ficha__rota${p.bairro ? "" : " ficha__rota--sem"}`;
     e.textContent = p.bairro
       ? `${i + 1}º na rota · ${p.bairro}${p.km !== null ? ` · ${p.km < 1 ? "menos de 1 km" : `${Math.round(p.km)} km`}` : ""}`
-      : `${i + 1}º · sem bairro conhecido (fica no fim)`;
-    return e;
+      : p.prioridade ? `${i + 1}º na rota · sem bairro conhecido` : `${i + 1}º · sem bairro conhecido (fica no fim)`;
+    if (p.prioridade) e.classList.add("ficha__rota--prioridade");
+    // Etiqueta e a escolha da prioridade, na mesma linha
+    const linha = document.createElement("div");
+    linha.className = "ficha__rotalinha";
+    linha.append(e, seletorPrioridade(p.o));
+    return linha;
   }
   let semDataAberto = false;
   function desenharInstalacao(docs) {
@@ -1800,7 +1843,7 @@
       const intro = document.createElement("section");
       intro.className = "rota-sug__intro";
       intro.append(Object.assign(document.createElement("h3"), { textContent: "Possíveis rotas dos dias (prontos sem data)" }),
-        paragrafo("coluna__soma", `Os prontos em ordem de visita a partir da saída, ${plural(porDia, "cliente", "clientes")} por dia (troque em "Por dia", no alto). Marque os clientes que você já combinou, confira o dia e o montador e toque em "Agendar".`));
+        paragrafo("coluna__soma", `Os prontos em ordem de visita a partir da saída, ${plural(porDia, "cliente", "clientes")} por dia (troque em "Por dia", no alto). Quem tem horário certo ganha uma prioridade (1º, 2º, 3º...) e vai primeiro, mesmo mais longe; o resto segue pela distância. Marque os clientes que você já combinou, confira o dia e o montador e toque em "Agendar".`));
       blocos.push(intro);
       const grade = document.createElement("div");
       grade.className = "rota-sug__grade";
