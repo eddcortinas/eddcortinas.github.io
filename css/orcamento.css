@@ -831,7 +831,8 @@ textarea { resize: vertical; }
   .painel__cabeca { gap: 16px; margin-bottom: 18px; }
   .painel__controles { flex-direction: column; align-items: stretch; }
   .abas { display: flex; }
-  .aba { flex: 1; padding: 8px 10px; }
+  .aba { flex: 1 1 auto; padding: 8px 6px; font-size: .8rem; min-width: 0; }
+  .abas { gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .painel__filtros { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .menu { transition: none; } .kpi { transition: none; } }
