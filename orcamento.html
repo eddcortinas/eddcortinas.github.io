@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=41">
+  <link rel="stylesheet" href="css/orcamento.css?v=42">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -25,6 +25,7 @@
     <symbol id="i-lista" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6M9 18h3.5"/></symbol>
     <symbol id="i-clientes" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-producao" viewBox="0 0 24 24"><path d="M2 21h20"/><path d="M4 21V11l5 3v-3l5 3V7l6-3v17"/><path d="M8 17.5h1M13 17.5h1"/></symbol>
+    <symbol id="i-instalacao" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8.5 14.5l2.2 2.2 4.8-4.8"/></symbol>
     <symbol id="i-financeiro" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
     <symbol id="i-receber" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-7 7M8.5 10v5.5H14"/></symbol>
     <symbol id="i-pagar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M10 8.5h5.5V14"/></symbol>
@@ -71,6 +72,7 @@
       <button type="button" class="menu__item" data-tela="clientes" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
       <p class="menu__grupo">Operação</p>
       <button type="button" class="menu__item" data-tela="producao" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
+      <button type="button" class="menu__item" data-tela="instalacao" title="Instalação"><svg class="ico"><use href="#i-instalacao"/></svg><span>Instalação</span></button>
       <button type="button" class="menu__item" data-tela="recibo" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
       <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js). Um item só, que abre a
            tela principal dela (Importar extrato e Relatório abrem de dentro, com "Voltar ao Financeiro") -->
@@ -113,6 +115,7 @@
             <div class="abas" role="tablist" aria-label="Partes do painel">
               <button type="button" class="aba" role="tab" id="aba-comercial" aria-controls="painel-comercial" aria-selected="true" data-aba="comercial">Comercial</button>
               <button type="button" class="aba" role="tab" id="aba-producao" aria-controls="painel-producao" aria-selected="false" data-aba="producao">Produção</button>
+              <button type="button" class="aba" role="tab" id="aba-instalacao" aria-controls="painel-instalacao" aria-selected="false" data-aba="instalacao">Instalação</button>
               <button type="button" class="aba" role="tab" id="aba-financeiro" aria-controls="painel-financeiro" aria-selected="false" data-aba="financeiro" hidden>Financeiro</button>
             </div>
             <div class="painel__filtros">
@@ -209,24 +212,22 @@
         </section>
 
         <section class="painel__aba" id="painel-producao" data-painel-aba="producao" role="tabpanel" aria-labelledby="aba-producao" hidden>
-          <!-- Partes da Produção: Etapas (quadro por etapa) e Instalação (agenda com dia e período) -->
-          <div class="subabas" id="producao-subabas" role="tablist" aria-label="Partes da produção">
-            <button type="button" class="subaba" role="tab" id="subaba-etapas" aria-controls="producao-etapas" aria-selected="true" data-vista="etapas">Etapas</button>
-            <button type="button" class="subaba" role="tab" id="subaba-instalacao" aria-controls="producao-instalacao" aria-selected="false" data-vista="instalacao">Instalação</button>
-          </div>
-          <div id="producao-etapas" role="tabpanel" aria-labelledby="subaba-etapas">
+          <div id="producao-etapas">
             <div class="producao__barra" id="producao-barra"></div>
             <div class="kpis kpis--etapas" id="kpis-producao"></div>
             <div class="quadro" id="quadro-producao"></div>
             <section class="cartao producao__geral" id="producao-geral" aria-label="Visão geral por mês" hidden></section>
           </div>
-          <div id="producao-instalacao" role="tabpanel" aria-labelledby="subaba-instalacao" hidden>
-            <p class="producao__texto instalacao__texto">Toque num dia do calendário para ver as rotas da manhã e da tarde. Em cada pedido, escolha dia, período e montador e toque em Salvar. Montagem sem pedido: só o nome do cliente.</p>
-            <div class="rota-saida" id="rota-saida"></div>
-            <div class="kpis kpis--etapas" id="kpis-instalacao"></div>
-            <div class="instalacao" id="agenda-instalacao"></div>
-          </div>
-          <p class="dica">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho. Ao passar para "Pronto", a data de hoje entra sozinha em "Ficou pronto em" (dá para trocar). Em "Instalação", escolha o dia, se a instalação é de manhã ou à tarde escreva o nome do montador e use a rota (pelo bairro de cada cliente, a partir da saída da rota). Em "Possíveis rotas dos dias", marque os clientes que já combinou e agende todos de uma vez: a agenda mostra cada dia com os dois períodos e, embaixo, os pedidos ainda sem data. No celular, toque na etapa e no pedido para abrir.</p>
+          <p class="dica">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho. Ao passar para "Pronto", a data de hoje entra sozinha em "Ficou pronto em" (dá para trocar). A agenda das instalações fica na aba Instalação. No celular, toque na etapa e no pedido para abrir.</p>
+        </section>
+
+        <!-- Aba Instalação: calendário, rotas, montagens sem pedido e relatório (js/painel.js) -->
+        <section class="painel__aba" id="painel-instalacao" data-painel-aba="instalacao" role="tabpanel" aria-labelledby="aba-instalacao" hidden>
+          <p class="producao__texto instalacao__texto">Toque num dia do calendário para ver as rotas da manhã e da tarde. Em cada pedido, escolha dia, período e montador e toque em Salvar. Montagem sem pedido: só o nome do cliente.</p>
+          <div class="rota-saida" id="rota-saida"></div>
+          <div class="kpis kpis--etapas" id="kpis-instalacao"></div>
+          <div class="instalacao" id="agenda-instalacao"></div>
+          <p class="dica">Toque num dia do calendário para ver as rotas da manhã e da tarde, na ordem de visita a partir da saída da rota. Em cada pedido, escolha o dia, o período e o montador e toque em Salvar. Quem tem horário certo ganha uma prioridade (1º, 2º...) e vai primeiro. "Montagem sem pedido" serve para montagens sem orçamento: só o nome do cliente já basta. Em "Possíveis rotas dos dias", marque os clientes que já combinou e agende todos de uma vez. O relatório mostra o dia, a semana ou o mês, de todos ou de um cliente ou montador. No celular, toque no pedido para abrir.</p>
         </section>
 
         <!-- Aba Financeiro: desenhada por js/financeiro.js (window.painelAbas.financeiro) -->
@@ -635,7 +636,7 @@
   <script src="js/amostras-tecidos.js?v=1" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/rota.js?v=1" defer></script>
-  <script src="js/painel.js?v=16" defer></script>
+  <script src="js/painel.js?v=17" defer></script>
   <script src="js/orcamento.js?v=61" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
