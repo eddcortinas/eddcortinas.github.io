@@ -416,6 +416,30 @@ body.bloqueado .app { display: none; }
 .agenda__dia--rota { border-top-color: var(--laranja); }
 .agenda__dia .agenda__rota { display: inline-block; margin: 0 0 12px; padding: 6px 14px; font-size: .82rem; text-decoration: none; }
 .ficha .ficha__rota { justify-self: start; background: var(--azul-claro); color: #1c3a8f; }
+.rota-saida__pordia { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 700; color: var(--suave); }
+.rota-saida__pordia select { width: auto; padding: 5px 8px; font-size: .85rem; }
+.rota-sug__intro h3 { margin: 6px 0 2px; font-size: 1.05rem; color: var(--grafite); }
+.rota-sug__grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.rota-sug__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.rota-sug__campos label { display: grid; gap: 3px; font-size: .78rem; font-weight: 700; color: var(--suave); }
+.rota-sug__campos input { min-width: 0; padding: 6px 8px; font-size: .85rem; }
+.rota-sug__lista { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.rota-sug__lista li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 12px; background: var(--campo); }
+.rota-sug__lista label { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; cursor: pointer; min-width: 0; }
+.rota-sug__lista input[type="checkbox"] { grid-row: span 2; width: 20px; height: 20px; accent-color: var(--azul); }
+.rota-sug__nome { font-weight: 700; color: var(--azul); overflow-wrap: anywhere; }
+.rota-sug__lista small { font-size: .75rem; color: var(--suave); }
+.rota-sug__lista .link-botao { padding: 0; font-size: .8rem; }
+.ficha__rotalinha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.rota-prioridade { width: auto; padding: 3px 6px; font-size: .75rem; font-weight: 700; }
+.ficha .ficha__rota--prioridade, .rota-sug__prioridade { box-shadow: inset 3px 0 0 #d97706; }
+.rota-sug__lado { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ficha__salvar { justify-self: start; align-self: end; padding: 6px 16px; font-size: .85rem; }
+.ficha__salvar:disabled { opacity: .6; cursor: default; padding: 4px 12px; font-size: .78rem; }
+.ficha__instalacao--mudou { outline: 2px dashed #d97706; outline-offset: 3px; border-radius: 8px; }
+.rota-sug__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.rota-sug__acoes .agenda__rota { margin: 0; }
+@media (max-width: 760px) { .rota-sug__grade { grid-template-columns: 1fr; } }
 .ficha .ficha__rota--sem { background: var(--areia-escura); color: var(--suave); }
 .ficha .ficha__pagamento--falta { background: var(--laranja-claro); color: var(--laranja-texto); }
 @media (max-width: 760px) {
@@ -918,4 +942,82 @@ textarea { resize: vertical; }
   .ficha:not(.ficha--aberta) .ficha__acoes { display: none; }
   .ficha:not(.ficha--aberta) .ficha__prazo { margin-top: 4px; padding-top: 0; border-top: 0; }
   .ficha:not(.ficha--aberta) .ficha__prazo .prazo { justify-self: start; }
+}
+
+/* ---------- Instalação: calendário, montagem sem pedido e relatório ---------- */
+.agenda__ferramentas, .agenda__barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.agenda__barra { margin: 4px 0 12px; }
+.agenda__barra .agenda__rota { margin: 0; }
+.cal { background: var(--branco, #fff); border-radius: 18px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.cal__topo { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.cal__topo h3 { margin: 0; flex: 1; text-align: center; font-size: 1.05rem; }
+.cal__seta { padding: 4px 12px; font-size: 1.1rem; line-height: 1; }
+.cal__grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal__semana { text-align: center; font-size: .72rem; font-weight: 700; opacity: .6; padding: 2px 0; }
+.cal__dia { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 64px; padding: 5px; border: 1px solid rgba(0,0,0,.08); border-radius: 10px; background: transparent; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.cal__dia:hover { border-color: rgba(0,0,0,.25); }
+.cal__dia--passou { opacity: .55; }
+.cal__dia--tem { background: rgba(0,0,0,.025); }
+.cal__dia--hoje .cal__num { background: var(--verde, #1f3d36); color: #fff; border-radius: 999px; padding: 0 6px; }
+.cal__dia--escolhido { outline: 2px solid var(--verde, #1f3d36); outline-offset: -1px; opacity: 1; }
+.cal__dia--atrasado { opacity: 1; border-color: #c0392b; }
+.cal__num { font-size: .8rem; font-weight: 700; align-self: flex-start; }
+.cal__marcas { display: flex; flex-wrap: wrap; gap: 2px; }
+.cal__marca { font-size: .68rem; font-weight: 700; border-radius: 6px; padding: 0 4px; line-height: 1.5; }
+.cal__marca--manha { background: #fdf0d5; color: #8a5a00; }
+.cal__marca--tarde { background: #dcebf7; color: #1d4f7a; }
+.cal__marca--sem { background: #f1e1e1; color: #8a2b2b; }
+.cal__legenda { font-size: .75rem; opacity: .7; margin: 8px 0 0; }
+.agenda__dia--escolhido { scroll-margin-top: 80px; }
+.agenda__feitas { margin: 14px 0 6px; font-size: .85rem; opacity: .7; }
+.ficha__tipo { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #8a5a00; }
+.ficha__obs { margin: 0; font-size: .8rem; font-style: italic; opacity: .8; }
+.ficha--feita { opacity: .65; }
+.montagem-form { border: 1px dashed rgba(0,0,0,.25); border-radius: 14px; padding: 12px; margin: 0 0 14px; background: rgba(255,255,255,.6); }
+.montagem-form h4 { margin: 0 0 4px; }
+.montagem-form__grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.montagem-form__grade label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600; }
+.montagem-form__largo { grid-column: span 2; }
+.montagem-form__acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.kpi--clicavel { cursor: pointer; }
+.relatorio { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 24px 12px; }
+.relatorio__caixa { background: var(--fundo, #f6f3ee); border-radius: 18px; padding: 16px; width: min(980px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.relatorio__filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.relatorio__filtros label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600; }
+.relatorio__filtros select, .relatorio__navega input { width: auto; padding: 6px 8px; }
+.relatorio__navega { display: flex; gap: 6px; align-items: center; }
+.relatorio__tipos { margin: 0; }
+.relatorio__tipos [aria-pressed="true"] { background: var(--azul); color: var(--branco); }
+.relatorio__folha { background: #fff; border-radius: 14px; padding: 16px; }
+.relatorio__folha h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.relatorio__resumo { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.relatorio__resumo div { background: rgba(0,0,0,.035); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.relatorio__resumo span { font-size: .72rem; opacity: .7; }
+.relatorio__tabela { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.relatorio__tabela th, .relatorio__tabela td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(0,0,0,.08); vertical-align: top; }
+.relatorio__tabela td small { display: block; opacity: .7; }
+.relatorio__feita td { opacity: .6; }
+.relatorio__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+body.com-relatorio { overflow: hidden; }
+@media (max-width: 760px) {
+  .cal { padding: 10px 6px; }
+  .cal__grade { gap: 2px; }
+  .cal__dia { min-height: 54px; padding: 3px; border-radius: 8px; }
+  .cal__marca { font-size: .62rem; padding: 0 2px; }
+  .montagem-form__grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .relatorio { padding: 0; }
+  .relatorio__caixa { border-radius: 0; min-height: 100%; }
+  .relatorio__resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .relatorio__tabela thead { display: none; }
+  .relatorio__tabela tr { display: block; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.1); }
+  .relatorio__tabela td { display: block; position: relative; border: 0; padding: 2px 0 2px 92px; }
+  .relatorio__tabela td::before { content: attr(data-rotulo); position: absolute; left: 0; font-weight: 700; opacity: .6; }
+}
+@media print {
+  body.com-relatorio > *:not(#relatorio-instalacao) { display: none !important; }
+  body.com-relatorio { overflow: visible; }
+  .relatorio { position: static; background: none; padding: 0; overflow: visible; }
+  .relatorio__caixa { background: none; padding: 0; }
+  .relatorio__filtros, .relatorio__acoes { display: none !important; }
+  .relatorio__folha { padding: 0; }
 }

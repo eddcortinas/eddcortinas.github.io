@@ -267,6 +267,31 @@ async function tratar(req, env) {
     return [200, { ok: true }];
   }
 
+  // Montagens sem pedido (aba Instalação da Produção): uma lista da equipe, na chave "mont:lista"
+  if (rota === "GET /montagens") {
+    const l = await env.USUARIOS.get("mont:lista", "json");
+    return [200, { montagens: Array.isArray(l) ? l : [] }];
+  }
+  if (rota === "POST /montagens") {
+    const t = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
+    const limpar = (m) => ({
+      id: t(m.id, 30), cliente: t(m.cliente, 60), telefone: String(m.telefone || "").replace(/\D/g, "").slice(0, 13),
+      endereco: t(m.endereco, 120), bairro: t(m.bairro, 60), obs: t(m.obs, 200),
+      instalacao: /^\d{4}-\d{2}-\d{2}$/.test(m.instalacao || "") ? m.instalacao : "",
+      periodo: ["manha", "tarde"].includes(m.periodo) ? m.periodo : "", montador: t(m.montador, 40), feita: !!m.feita,
+    });
+    const apagar = new Set((Array.isArray(dados.apagar) ? dados.apagar : []).map(String));
+    const novas = (Array.isArray(dados.salvar) ? dados.salvar : []).slice(0, 50).map(limpar).filter((m) => m.id && m.cliente);
+    const ids = new Set(novas.map((m) => m.id));
+    const atual = await env.USUARIOS.get("mont:lista", "json");
+    // As feitas há mais de 90 dias saem da lista
+    const corte = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const lista = (Array.isArray(atual) ? atual : []).filter((m) => !apagar.has(m.id) && !ids.has(m.id)).concat(novas)
+      .filter((m) => !(m.feita && m.instalacao && m.instalacao < corte)).slice(-500);
+    await env.USUARIOS.put("mont:lista", JSON.stringify(lista));
+    return [200, { ok: true }];
+  }
+
   // Daqui para baixo, só o administrador
   if (!quem.adm) return [403, { erro: "Só o administrador pode fazer isso." }];
 
