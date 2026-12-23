@@ -540,7 +540,8 @@ function adicionarItem(dados = {}) {
   const caixaMotor = el.querySelector(".item__motor");
   const selMotor = el.querySelector('[data-campo="motor"]');
   const selControle = el.querySelector('[data-campo="controle"]');
-  const guardadoMotor = selMotor.value, guardadoControle = selControle.value;
+  // Vem dos dados: a lista ainda está vazia aqui, e ler do <select> perderia o motor ao reabrir o orçamento
+  const guardadoMotor = dados.motor || "", guardadoControle = dados.controle || "";
   const preencherMotores = (manter) => {
     const m = MODELOS[sel.value];
     const lista = motoresDo(m);
