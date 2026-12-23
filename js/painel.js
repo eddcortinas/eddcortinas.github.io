@@ -40,7 +40,7 @@
   const CHAVE_MENU = "edd-orcamento-menu-estreito";
   const TELAS = ["painel", "orcamento", "lista", "clientes", "recibo"];
   const TITULOS = { painel: "Painel", orcamento: "Gerador de orçamento", lista: "Orçamentos", clientes: "Clientes", recibo: "Recibo" };
-  const ABAS_FIXAS = ["comercial", "producao"];
+  const ABAS_FIXAS = ["comercial", "producao", "instalacao"];
   // Registro das outras abas do painel (pode ter sido criado antes deste arquivo carregar)
   window.painelAbas = window.painelAbas || {};
 
@@ -49,7 +49,6 @@
   let mesPainel = "";      // "2026-11" (o mês dos cartões e do destaque no gráfico)
   let mesProducao = "";    // mês da aba Produção ("2026-11") ou TODOS_MESES; "" = o mês de hoje
   const TODOS_MESES = "todos";
-  let vistaProducao = "etapas"; // parte da Produção: "etapas" (quadro) ou "instalacao" (agenda)
   let donoPainel = "";     // "" = todos
   let mesesPainel = [];    // meses que aparecem na escolha de mês
   let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
@@ -268,7 +267,7 @@
     sincronizarAbas();
     montarFiltros();
     // Na Instalação a agenda junta todos os meses: a escolha do mês some
-    document.querySelector("#campo-painel-mes").hidden = aba === "producao" && vistaProducao === "instalacao";
+    document.querySelector("#campo-painel-mes").hidden = aba === "instalacao";
     const docs = docsDoPainel();
     desenharCabeca(docs);
     if (aba === "comercial") {
@@ -279,6 +278,8 @@
       desenharAgora(docs);
     } else if (aba === "producao") {
       desenharProducao(docs);
+    } else if (aba === "instalacao") {
+      desenharInstalacao(docs);
     } else {
       const registro = window.painelAbas[aba];
       const secao = document.querySelector(`[data-painel-aba="${aba}"]`);
@@ -417,7 +418,7 @@
       resumo.replaceChildren(atual ? `Em ${mesTexto}, até agora: ` : `Em ${mesTexto}: `,
         forte(plural(n.orc.qtd, "orçamento", "orçamentos")), ", ", forte(plural(n.ped.qtd, "pedido", "pedidos")),
         " e ", forte(plural(n.conv.qtd, "orçamento convertido", "orçamentos convertidos")), ".");
-    } else if (aba === "producao" && vistaProducao === "instalacao") {
+    } else if (aba === "instalacao") {
       const n = numerosInstalacao(docs);
       resumo.replaceChildren("Instalações: ", forte(`${n.hoje.length} hoje`), ", ", forte(`${n.semana.length} nos próximos 7 dias`), " e ",
         forte(plural(n.prontosSemData.length, "pronto sem data", "prontos sem data")), ".");
@@ -1109,15 +1110,6 @@
     return caixa;
   }
   function desenharProducao(docs) {
-    const naInstalacao = vistaProducao === "instalacao";
-    document.querySelectorAll("#producao-subabas [data-vista]").forEach((b) => {
-      const sim = b.dataset.vista === vistaProducao;
-      b.setAttribute("aria-selected", String(sim));
-      b.tabIndex = sim ? 0 : -1;
-    });
-    document.querySelector("#producao-etapas").hidden = naInstalacao;
-    document.querySelector("#producao-instalacao").hidden = !naInstalacao;
-    if (naInstalacao) return desenharInstalacao(docs);
     const caixaKpis = document.querySelector("#kpis-producao");
     const quadro = document.querySelector("#quadro-producao");
     const barra = document.querySelector("#producao-barra");
@@ -1223,21 +1215,7 @@
   }
 
 
-  /* ---------- Produção › Instalação: dia e período (manhã ou tarde) de cada instalação ---------- */
-  const caixaSubabas = document.querySelector("#producao-subabas");
-  caixaSubabas.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-vista]");
-    if (!b || b.dataset.vista === vistaProducao) return;
-    vistaProducao = b.dataset.vista;
-    desenharPainel();
-  });
-  caixaSubabas.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    vistaProducao = vistaProducao === "etapas" ? "instalacao" : "etapas";
-    desenharPainel();
-    caixaSubabas.querySelector(`[data-vista="${vistaProducao}"]`).focus();
-  });
+  /* ---------- Instalação (aba própria): dia e período (manhã ou tarde) de cada instalação ---------- */
   const NOME_PERIODO = { manha: "manhã", tarde: "tarde" };
   // Pedidos ainda não entregues (A produzir, Em produção e Pronto para instalar), de todos os meses
   const naoEntregue = (o) => ETAPAS.slice(0, 3).some((e) => e.tem(o));
