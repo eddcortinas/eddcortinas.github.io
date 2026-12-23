@@ -1072,14 +1072,30 @@
       li.classList.toggle("ficha--atrasada", t.classe === "prazo--atrasado");
     };
     mostrar();
-    campo.addEventListener("change", async () => {
+    // Salva só no botão (no iPhone a data muda a cada giro da roleta)
+    const btPronto = document.createElement("button");
+    btPronto.type = "button";
+    btPronto.className = "btn btn--primario ficha__salvar";
+    const marcarPronto = () => {
+      const m = campo.value !== (o.pronto || "");
+      btPronto.disabled = !m;
+      btPronto.textContent = m ? "Salvar" : "Salvo";
+      btPronto.className = `btn ${m ? "btn--primario" : "btn--linha"} ficha__salvar`;
+      caixa.classList.toggle("ficha__instalacao--mudou", m);
+    };
+    campo.addEventListener("input", marcarPronto);
+    campo.addEventListener("change", marcarPronto);
+    btPronto.addEventListener("click", async () => {
       const valor = campo.value;
       if (valor === (o.pronto || "")) return;
-      campo.disabled = true;
+      campo.disabled = btPronto.disabled = true;
+      btPronto.textContent = "Salvando...";
       const res = await mudarPronto(o, valor);
       campo.disabled = false;
+      marcarPronto();
       if (!res.ok) {
         campo.value = o.pronto || "";
+        marcarPronto();
         return avisoTela(res.erro, false);
       }
       const nome = `Nº ${o.numero}`;
@@ -1088,7 +1104,8 @@
         : `${nome}: data de pronto apagada.`, true);
       desenharPainel();
     });
-    caixa.append(aviso, rotulo);
+    marcarPronto();
+    caixa.append(aviso, rotulo, btPronto);
     return caixa;
   }
   function desenharProducao(docs) {
@@ -1235,6 +1252,7 @@
   }
   function textoInstalacao(o) {
     if (!o.instalacao) return { texto: "Sem data de instalação", classe: "" };
+    if (o.avulsa && o.feita) return { texto: `Montagem feita ${diaCurto(o.instalacao)}${o.montador ? ` · ${o.montador}` : ""}`, classe: "prazo--ok" };
     const n = diasAte(o.instalacao);
     const periodo = (o.periodo ? ` · ${NOME_PERIODO[o.periodo]}` : "") + (o.montador ? ` · ${o.montador}` : "");
     const quando = n === 0 ? "hoje" : n === 1 ? "amanhã" : diaCurto(o.instalacao);
@@ -1244,7 +1262,7 @@
   }
   function numerosInstalacao(docs) {
     const abertos = docs.filter(naoEntregue);
-    const agendados = abertos.filter((o) => o.instalacao);
+    const agendados = abertos.filter((o) => o.instalacao).concat(montagensAbertas());
     const semData = abertos.filter((o) => !o.instalacao);
     const n = (o) => diasAte(o.instalacao);
     return {
@@ -1264,7 +1282,7 @@
       dl.id = "lista-montadores";
       document.body.appendChild(dl);
     }
-    const nomes = [...new Set((typeof orcamentosSalvos !== "undefined" ? orcamentosSalvos : []).map((o) => o.montador).filter(Boolean))]
+    const nomes = [...new Set((typeof orcamentosSalvos !== "undefined" ? orcamentosSalvos : []).concat(montagens || []).map((o) => o.montador).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "pt-BR"));
     if (dl.dataset.chave !== nomes.join("|")) {
       dl.replaceChildren(...nomes.map((n) => new Option(n)));
@@ -1273,7 +1291,7 @@
     return dl.id;
   }
   // Campo "Instalação": dia, período e montador, que salvam na hora
-  function campoInstalacao(o) {
+  function campoInstalacao(o, salvarFn = mudarInstalacao) {
     const caixa = document.createElement("div");
     caixa.className = "ficha__prazo ficha__instalacao";
     const aviso = document.createElement("span");
@@ -1312,25 +1330,45 @@
     montador.setAttribute("list", listaMontadores());
     montador.setAttribute("aria-label", `Montador: ${o.numero || ""} (${o.cliente || "sem nome"})`);
     // Enter salva (no celular, o "ir" do teclado também)
-    montador.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); montador.blur(); } });
+    montador.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); salvar(); } });
     linhaMontador.append(txtM, montador);
+    /* Só salva quando você toca em "Salvar": no iPhone, a data muda a cada giro da roleta,
+       e salvar sozinho no meio da escolha perdia a data certa. */
+    const btSalvar = document.createElement("button");
+    btSalvar.type = "button";
+    btSalvar.className = "btn btn--primario ficha__salvar";
+    btSalvar.textContent = "Salvar";
+    const lerCampos = () => ({
+      data: campo.value,
+      periodo: campo.value ? sel.value : "",
+      quem: montador.value.replace(/\s+/g, " ").trim().slice(0, 40),
+    });
+    const mudou = () => { const v = lerCampos(); return v.data !== (o.instalacao || "") || v.periodo !== (o.periodo || "") || v.quem !== (o.montador || ""); };
+    const marcar = () => {
+      sel.disabled = !campo.value;
+      const m = mudou();
+      btSalvar.disabled = !m;
+      btSalvar.textContent = m ? "Salvar" : "Salvo";
+      btSalvar.className = `btn ${m ? "btn--primario" : "btn--linha"} ficha__salvar`;
+      caixa.classList.toggle("ficha__instalacao--mudou", m);
+    };
     const salvar = async () => {
-      const data = campo.value;
-      const periodo = data ? sel.value : "";
-      const quem = montador.value.replace(/\s+/g, " ").trim().slice(0, 40);
-      if (data === (o.instalacao || "") && periodo === (o.periodo || "") && quem === (o.montador || "")) return;
+      const { data, periodo, quem } = lerCampos();
+      if (!mudou()) return;
       const soMontador = data === (o.instalacao || "") && periodo === (o.periodo || "");
-      campo.disabled = sel.disabled = montador.disabled = true;
-      const res = await mudarInstalacao(o, data, periodo, quem);
+      campo.disabled = sel.disabled = montador.disabled = btSalvar.disabled = true;
+      btSalvar.textContent = "Salvando...";
+      const res = await salvarFn(o, data, periodo, quem);
       campo.disabled = montador.disabled = false;
-      sel.disabled = !o.instalacao;
+      marcar();
       if (!res.ok) {
         campo.value = o.instalacao || "";
         sel.value = o.periodo || "";
         montador.value = o.montador || "";
+        marcar();
         return avisoTela(res.erro, false);
       }
-      const nome = `Nº ${o.numero}`;
+      const nome = o.avulsa ? o.cliente : `Nº ${o.numero}`;
       const local = res.local ? " (Guardado só neste aparelho por enquanto.)" : "";
       avisoTela(soMontador
         ? (quem ? `${nome}: montador ${quem}.${local}` : `${nome}: montador apagado.`)
@@ -1339,10 +1377,10 @@
           : `${nome}: data de instalação apagada.`, true);
       desenharPainel();
     };
-    campo.addEventListener("change", salvar);
-    sel.addEventListener("change", salvar);
-    montador.addEventListener("change", salvar);
-    caixa.append(aviso, rotulo, linhaPeriodo, linhaMontador);
+    ["input", "change"].forEach((ev) => [campo, sel, montador].forEach((c) => c.addEventListener(ev, marcar)));
+    btSalvar.addEventListener("click", salvar);
+    marcar();
+    caixa.append(aviso, rotulo, linhaPeriodo, linhaMontador, btSalvar);
     return caixa;
   }
   /* Pagamento do pedido (dos recibos guardados nele): quanto já pagou e quanto falta.
@@ -1353,7 +1391,7 @@
     const falta = centavos((Number(o.total) || 0) - recebido);
     return { recebido, falta: falta > 0.005 ? falta : 0 };
   }
-  const faltaReceber = (lista) => centavos(lista.reduce((t, o) => t + ((pagamentoDoDoc(o) || {}).falta || 0), 0));
+  const faltaReceber = (lista) => centavos(lista.reduce((t, o) => t + (o.avulsa ? 0 : (pagamentoDoDoc(o) || {}).falta || 0), 0));
   // Abre o pedido no Recibo, já no restante (ou no total, se ainda não pagou nada)
   const reciboDaInstalacao = (o) => abrirParaReceber(o.id);
   let lendoRecibos = false;
@@ -1457,7 +1495,9 @@
     const h = Math.sin(dA / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) ** 2;
     return 6371 * 2 * Math.asin(Math.sqrt(h)) * 1.3;
   }
-  const lugarDe = (o) => { const e = extrasDoDoc(o); return bairroDe(o.bairro, e.endereco); };
+  // Endereço, cidade e telefone: do documento (pedido) ou da própria montagem sem pedido
+  const extrasDe = (o) => (o.avulsa ? { endereco: o.endereco || "", cidade: "", telefone: o.telefone || "" } : extrasDoDoc(o));
+  const lugarDe = (o) => { const e = extrasDe(o); return bairroDe(o.bairro, e.endereco); };
   // Ordem de visita: do ponto de partida, sempre o mais perto; os sem bairro conhecido vão no fim
   /* Prioridade (1º, 2º, 3º...) que você escolhe para um cliente, por exemplo por causa do horário dele:
      os com prioridade vão primeiro, nessa ordem, e o resto segue a rota pela distância. Guardada no aparelho. */
@@ -1515,7 +1555,7 @@
   }
   function linkRota(paradas) {
     const saida = lerSaida();
-    const lugares = paradas.slice(0, 10).map(({ o }) => { const e = extrasDoDoc(o); return enderecoMapa(e.endereco, o.bairro, e.cidade); });
+    const lugares = paradas.slice(0, 10).map(({ o }) => { const e = extrasDe(o); return enderecoMapa(e.endereco, o.bairro, e.cidade); });
     const u = new URL("https://www.google.com/maps/dir/");
     u.searchParams.set("api", "1");
     u.searchParams.set("origin", enderecoMapa(saida.endereco, saida.bairro));
@@ -1705,6 +1745,426 @@
     linha.append(e, seletorPrioridade(p.o));
     return linha;
   }
+  /* ---------- Montagens sem pedido ----------
+     Para quem também monta para outros (sem orçamento nem pedido): nome do cliente, telefone, endereço,
+     dia, período e montador. Uma lista da equipe no servidor ("/montagens"); com o servidor antigo,
+     fica guardada só neste aparelho e sobe sozinha quando o servidor for atualizado. */
+  const CHAVE_MONTAGENS = `${CHAVE_TELA.replace(/-tela$/, "")}-montagens`;
+  let montagens = null, montagensLocal = false, buscandoMontagens = false;
+  const lerMontagensLocais = () => { try { const l = JSON.parse(localStorage.getItem(CHAVE_MONTAGENS)); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+  const guardarMontagensLocais = (l) => { try { if (l.length) localStorage.setItem(CHAVE_MONTAGENS, JSON.stringify(l)); else localStorage.removeItem(CHAVE_MONTAGENS); } catch (e) {} };
+  const servidorSemMontagens = (r) => (r.status === 404 && /rota/i.test(r.erro || "")) || (r.status === 403 && /administrador/i.test(r.erro || ""));
+  const cortar = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
+  const limparMontagem = (m) => ({
+    id: cortar(m.id, 30), cliente: cortar(m.cliente, 60), telefone: String(m.telefone || "").replace(/\D/g, "").slice(0, 13),
+    endereco: cortar(m.endereco, 120), bairro: cortar(m.bairro, 60), obs: cortar(m.obs, 200),
+    instalacao: /^\d{4}-\d{2}-\d{2}$/.test(m.instalacao || "") ? m.instalacao : "",
+    periodo: ["manha", "tarde"].includes(m.periodo) ? m.periodo : "", montador: cortar(m.montador, 40), feita: !!m.feita,
+  });
+  const prepararMontagem = (m) => Object.assign(limparMontagem(m), { avulsa: true, total: 0 });
+  const montagensAbertas = () => (montagens || []).filter((m) => !m.feita && m.instalacao);
+  async function carregarMontagens() {
+    if (buscandoMontagens) return;
+    buscandoMontagens = true;
+    const r = await api("GET", "/montagens").catch(() => ({ ok: false }));
+    let lista;
+    if (r.ok && Array.isArray(r.montagens)) {
+      lista = r.montagens;
+      montagensLocal = false;
+      const locais = lerMontagensLocais().filter((m) => !lista.some((x) => x.id === m.id));
+      if (locais.length) {
+        const s = await api("POST", "/montagens", { salvar: locais }).catch(() => ({ ok: false }));
+        if (s.ok) { lista = lista.concat(locais); guardarMontagensLocais([]); }
+      }
+    } else {
+      lista = lerMontagensLocais();
+      montagensLocal = true;
+    }
+    montagens = lista.map(prepararMontagem);
+    buscandoMontagens = false;
+    if (telaAtual === "painel") desenharPainel();
+  }
+  async function gravarMontagem(m, apagar = false) {
+    const limpa = limparMontagem(m);
+    if (!montagensLocal) {
+      const r = await api("POST", "/montagens", apagar ? { apagar: [limpa.id] } : { salvar: [limpa] })
+        .catch(() => ({ ok: false, erro: "Sem conexão com o servidor. Tente de novo." }));
+      if (!r.ok && !servidorSemMontagens(r)) return { ok: false, erro: r.erro || "Não deu certo, tente de novo." };
+      if (!r.ok) montagensLocal = true;
+    }
+    const lista = (montagens || []).filter((x) => x.id !== limpa.id);
+    if (!apagar) lista.push(prepararMontagem(limpa));
+    montagens = lista;
+    if (montagensLocal) guardarMontagensLocais(lista.map(limparMontagem));
+    return { ok: true, local: montagensLocal };
+  }
+  // Data, período e montador de uma montagem (o mesmo campo dos pedidos, com o botão Salvar)
+  const salvarCamposMontagem = (m, data, periodo, quem) => gravarMontagem({ ...m, instalacao: data || m.instalacao, periodo: data ? periodo : "", montador: quem });
+  let formMontagem = null;  // { id } da montagem em edição, ou { id: "" } para uma nova
+  function caixaFormMontagem(dataPadrao) {
+    const m = (formMontagem.id && (montagens || []).find((x) => x.id === formMontagem.id)) || { instalacao: dataPadrao, periodo: "" };
+    const f = document.createElement("form");
+    f.className = "montagem-form";
+    f.noValidate = true;
+    const h = document.createElement("h4");
+    h.textContent = formMontagem.id ? "Editar montagem sem pedido" : "Nova montagem sem pedido";
+    const ajuda = paragrafo("coluna__soma", "Para montagens que não têm orçamento nem pedido: só o nome do cliente já basta.");
+    const grade = document.createElement("div");
+    grade.className = "montagem-form__grade";
+    const campo = (rotulo, el, largo) => {
+      const l = document.createElement("label");
+      if (largo) l.className = "montagem-form__largo";
+      l.append(rotulo, el);
+      grade.appendChild(l);
+      return el;
+    };
+    const entrada = (tipo, valor, extra = {}) => Object.assign(document.createElement("input"), { type: tipo, value: valor || "", autocomplete: "off" }, extra);
+    const cliente = campo("Cliente", entrada("text", m.cliente, { maxLength: 60, placeholder: "Nome do cliente", required: true }), true);
+    const tel = campo("Telefone", entrada("tel", m.telefone, { maxLength: 20, placeholder: "(85) 9...", inputMode: "tel" }));
+    const bairro = campo("Bairro", entrada("text", m.bairro, { maxLength: 60, placeholder: "Bairro" }));
+    bairro.setAttribute("list", "lista-bairros-rota");
+    const end = campo("Endereço", entrada("text", m.endereco, { maxLength: 120, placeholder: "Rua, número" }), true);
+    const dia = campo("Dia", entrada("date", m.instalacao));
+    const per = document.createElement("select");
+    per.append(new Option("Escolher", ""), new Option("Manhã", "manha"), new Option("Tarde", "tarde"));
+    per.value = m.periodo || "";
+    campo("Período", per);
+    const mont = campo("Montador", entrada("text", m.montador, { maxLength: 40, placeholder: "Nome" }));
+    mont.setAttribute("list", listaMontadores());
+    const obs = campo("Observação", entrada("text", m.obs, { maxLength: 200, placeholder: "O que montar, horário combinado..." }), true);
+    const acoes = document.createElement("div");
+    acoes.className = "montagem-form__acoes";
+    const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn--primario", textContent: "Salvar montagem" });
+    acoes.append(ok, botao("Cancelar", "btn btn--linha", () => { formMontagem = null; desenharPainel(); }));
+    f.append(h, ajuda, grade, acoes);
+    f.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!cliente.value.trim()) { cliente.focus(); return avisoTela("Escreva o nome do cliente.", false); }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dia.value)) { dia.focus(); return avisoTela("Escolha o dia da montagem.", false); }
+      ok.disabled = true;
+      ok.textContent = "Salvando...";
+      const nova = {
+        ...m, id: m.id || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        cliente: cliente.value, telefone: tel.value, bairro: bairro.value, endereco: end.value,
+        instalacao: dia.value, periodo: per.value, montador: mont.value, obs: obs.value,
+      };
+      const res = await gravarMontagem(nova);
+      if (!res.ok) { ok.disabled = false; ok.textContent = "Salvar montagem"; return avisoTela(res.erro, false); }
+      formMontagem = null;
+      diaCal = nova.instalacao;
+      mesCal = diaCal.slice(0, 7);
+      avisoTela(`Montagem de ${cortar(nova.cliente, 60)} em ${dataBR(nova.instalacao)}${nova.periodo ? ` de ${NOME_PERIODO[nova.periodo]}` : ""}.${res.local ? " (Guardado só neste aparelho por enquanto.)" : ""}`, true);
+      desenharPainel();
+    });
+    setTimeout(() => { if (!formMontagem.id) cliente.focus(); }, 0);
+    return f;
+  }
+  function fichaMontagem(m) {
+    const li = document.createElement("li");
+    li.className = `ficha ficha--montagem${fichasAbertas.has(m.id) ? " ficha--aberta" : ""}${m.feita ? " ficha--feita" : ""}${!m.feita && diasAte(m.instalacao) < 0 ? " ficha--atrasada" : ""}`;
+    li.addEventListener("click", (ev) => {
+      if (!telaEstreita.matches || ev.target.closest("select, input, button, label, a")) return;
+      const aberta = li.classList.toggle("ficha--aberta");
+      if (aberta) fichasAbertas.add(m.id); else fichasAbertas.delete(m.id);
+    });
+    const topo = document.createElement("div");
+    topo.className = "ficha__topo";
+    const tipo = document.createElement("span");
+    tipo.className = "ficha__tipo";
+    tipo.textContent = "Montagem sem pedido";
+    topo.append(tipo);
+    const cliente = document.createElement("span");
+    cliente.className = "ficha__cliente";
+    cliente.textContent = m.cliente || "sem nome";
+    const info = document.createElement("span");
+    info.className = "ficha__info";
+    info.textContent = [m.bairro, m.endereco, m.telefone ? `tel. ${m.telefone}` : ""].filter(Boolean).join(" · ") || "Sem endereço";
+    const partes = [topo, cliente, info];
+    if (m.obs) partes.push(paragrafo("ficha__obs", m.obs));
+    partes.push(campoInstalacao(m, salvarCamposMontagem));
+    const acoes = document.createElement("div");
+    acoes.className = "ficha__acoes";
+    acoes.appendChild(botao(m.feita ? "Desfazer feita" : "Feita", m.feita ? "btn btn--linha" : "btn", async (ev) => {
+      ev.currentTarget.disabled = true;
+      const res = await gravarMontagem({ ...m, feita: !m.feita });
+      avisoTela(res.ok ? (m.feita ? `${m.cliente}: voltou para pendente.` : `${m.cliente}: montagem feita.`) : res.erro, res.ok);
+      desenharPainel();
+    }));
+    acoes.appendChild(botao("Editar", "btn btn--linha", () => { formMontagem = { id: m.id }; diaCal = m.instalacao || diaCal; desenharPainel(); }));
+    // Apagar: precisa tocar duas vezes
+    const apagar = botao("Apagar", "btn btn--linha", async () => {
+      if (!apagar.dataset.certeza) {
+        apagar.dataset.certeza = "1";
+        apagar.textContent = "Tocar de novo para apagar";
+        setTimeout(() => { delete apagar.dataset.certeza; apagar.textContent = "Apagar"; }, 4000);
+        return;
+      }
+      apagar.disabled = true;
+      const res = await gravarMontagem(m, true);
+      avisoTela(res.ok ? `Montagem de ${m.cliente} apagada.` : res.erro, res.ok);
+      desenharPainel();
+    });
+    acoes.appendChild(apagar);
+    partes.push(acoes);
+    li.append(...partes);
+    return li;
+  }
+  const fichaDe = (o) => (o.avulsa ? fichaMontagem(o) : fichaInstalacao(o));
+
+  /* ---------- Calendário da instalação ----------
+     O mês com quantas instalações tem de manhã (M) e de tarde (T) em cada dia; tocando no dia,
+     aparecem as rotas da manhã e da tarde logo abaixo. */
+  let mesCal = "", diaCal = "";
+  const NOMES_MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  function calendarioInstalacao(eventos) {
+    const sec = document.createElement("section");
+    sec.className = "cal";
+    sec.setAttribute("aria-label", "Calendário das instalações");
+    const [a, m] = mesCal.split("-").map(Number);
+    const cab = document.createElement("div");
+    cab.className = "cal__topo";
+    const mudarMes = (d) => { const x = new Date(a, m - 1 + d, 1); mesCal = `${x.getFullYear()}-${doisDigitos(x.getMonth() + 1)}`; desenharPainel(); };
+    const ant = botao("‹", "btn btn--linha cal__seta", () => mudarMes(-1));
+    ant.setAttribute("aria-label", "Mês anterior");
+    const prox = botao("›", "btn btn--linha cal__seta", () => mudarMes(1));
+    prox.setAttribute("aria-label", "Próximo mês");
+    const h3 = document.createElement("h3");
+    h3.textContent = `${NOMES_MES[m - 1]} de ${a}`;
+    const btHoje = botao("Hoje", "link-botao", () => { diaCal = hoje(); mesCal = diaCal.slice(0, 7); desenharPainel(); });
+    cab.append(ant, h3, prox, btHoje);
+    const grade = document.createElement("div");
+    grade.className = "cal__grade";
+    ["D", "S", "T", "Q", "Q", "S", "S"].forEach((d, i) => {
+      const c = document.createElement("span");
+      c.className = `cal__semana${i === 0 ? " cal__semana--dom" : ""}`;
+      c.textContent = d;
+      grade.appendChild(c);
+    });
+    const porData = new Map();
+    eventos.forEach((o) => { if (!porData.has(o.instalacao)) porData.set(o.instalacao, []); porData.get(o.instalacao).push(o); });
+    const vazio = new Date(a, m - 1, 1).getDay();
+    for (let i = 0; i < vazio; i++) grade.appendChild(document.createElement("span"));
+    const diasMes = new Date(a, m, 0).getDate();
+    for (let d = 1; d <= diasMes; d++) {
+      const iso = `${a}-${doisDigitos(m)}-${doisDigitos(d)}`;
+      const itens = (porData.get(iso) || []).filter((o) => !o.feita);
+      const n = diasAte(iso);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = ["cal__dia", n === 0 ? "cal__dia--hoje" : "", iso === diaCal ? "cal__dia--escolhido" : "", n < 0 ? "cal__dia--passou" : "",
+        n < 0 && itens.length ? "cal__dia--atrasado" : "", itens.length ? "cal__dia--tem" : ""].filter(Boolean).join(" ");
+      const num = document.createElement("span");
+      num.className = "cal__num";
+      num.textContent = String(d);
+      b.appendChild(num);
+      const qtd = (p) => itens.filter((o) => (o.periodo || "") === p).length;
+      const marcas = document.createElement("span");
+      marcas.className = "cal__marcas";
+      [["manha", "M"], ["tarde", "T"], ["", "?"]].forEach(([p, letra]) => {
+        const q = qtd(p);
+        if (!q) return;
+        const e = document.createElement("span");
+        e.className = `cal__marca cal__marca--${p || "sem"}`;
+        e.textContent = `${letra}${q}`;
+        marcas.appendChild(e);
+      });
+      b.appendChild(marcas);
+      b.setAttribute("aria-label", `${diaCurto(iso)}: ${itens.length ? `${qtd("manha")} de manhã, ${qtd("tarde")} à tarde${qtd("") ? `, ${qtd("")} sem período` : ""}` : "nenhuma instalação"}`);
+      b.setAttribute("aria-pressed", String(iso === diaCal));
+      b.addEventListener("click", () => {
+        diaCal = iso;
+        desenharPainel();
+        const alvo = document.querySelector("#dia-instalacao");
+        if (alvo && telaEstreita.matches) alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      grade.appendChild(b);
+    }
+    const legenda = paragrafo("cal__legenda", "M = manhã · T = tarde · ? = falta escolher o período. Toque no dia para ver as rotas.");
+    sec.append(cab, grade, legenda);
+    return sec;
+  }
+
+  /* ---------- Relatório de instalação ----------
+     Do dia, da semana ou do mês; de todos ou de um cliente ou montador. Dá para imprimir (ou salvar em PDF)
+     e mandar o texto no WhatsApp. */
+  const relatorio = { tipo: "dia", data: "", cliente: "", montador: "" };
+  function intervaloRelatorio() {
+    const d = relatorio.data;
+    if (relatorio.tipo === "mes") {
+      const [a, m] = d.split("-").map(Number);
+      return { de: `${d.slice(0, 7)}-01`, ate: `${d.slice(0, 7)}-${doisDigitos(new Date(a, m, 0).getDate())}`, nome: `${NOMES_MES[m - 1]} de ${a}` };
+    }
+    if (relatorio.tipo === "semana") {
+      const dom = paraData(d).getDay();
+      const de = somarDias(d, -((dom + 6) % 7));
+      const ate = somarDias(de, 6);
+      return { de, ate, nome: `Semana de ${dataBR(de).slice(0, 5)} a ${dataBR(ate)}` };
+    }
+    return { de: d, ate: d, nome: diaCurto(d) + `/${d.slice(0, 4)}` };
+  }
+  function linhasRelatorio() {
+    const { de, ate } = intervaloRelatorio();
+    const todos = (typeof orcamentosSalvos !== "undefined" ? orcamentosSalvos : []).filter((o) => o.instalacao && !o.arquivado).concat(montagens || []);
+    const noPeriodo = todos.filter((o) => o.instalacao >= de && o.instalacao <= ate);
+    const lista = noPeriodo
+      .filter((o) => !relatorio.cliente || o.cliente === relatorio.cliente)
+      .filter((o) => !relatorio.montador || (o.montador || "") === relatorio.montador);
+    const ordemP = { manha: 0, tarde: 1, "": 2 };
+    lista.sort((a, b) => a.instalacao.localeCompare(b.instalacao) || ordemP[a.periodo || ""] - ordemP[b.periodo || ""] || String(a.cliente || "").localeCompare(String(b.cliente || ""), "pt-BR"));
+    return { lista, noPeriodo };
+  }
+  const feitaDe = (o) => (o.avulsa ? o.feita : o.status === "Instalado");
+  function situacaoPagamento(o) {
+    if (o.avulsa) return "";
+    const p = pagamentoDoDoc(o);
+    return !p ? "conferir recibos" : p.falta ? `receber ${reais.format(p.falta)}` : "pago";
+  }
+  function textoRelatorio() {
+    const { nome } = intervaloRelatorio();
+    const { lista } = linhasRelatorio();
+    const linhas = [`*Relatório de instalação · ${nome}*`];
+    if (relatorio.cliente) linhas.push(`Cliente: ${relatorio.cliente}`);
+    if (relatorio.montador) linhas.push(`Montador: ${relatorio.montador}`);
+    let dia = "";
+    lista.forEach((o) => {
+      if (o.instalacao !== dia) { dia = o.instalacao; linhas.push("", `*${diaCurto(dia)}*`); }
+      const e = extrasDe(o);
+      linhas.push(`- ${o.periodo ? NOME_PERIODO[o.periodo] : "sem período"} · ${o.cliente || "sem nome"}${o.avulsa ? "" : ` (${o.numero})`}${feitaDe(o) ? " · feita" : ""}`);
+      const end = [e.endereco, o.bairro].filter(Boolean).join(", ");
+      if (end) linhas.push(`  ${end}`);
+      const extra = [e.telefone ? `tel. ${e.telefone}` : "", o.montador ? `montador ${o.montador}` : "", situacaoPagamento(o)].filter(Boolean).join(" · ");
+      if (extra) linhas.push(`  ${extra}`);
+      if (o.obs) linhas.push(`  Obs.: ${o.obs}`);
+    });
+    if (!lista.length) linhas.push("", "Nenhuma instalação.");
+    return linhas.join("\n");
+  }
+  function abrirRelatorio(dataInicial) {
+    relatorio.data = dataInicial || relatorio.data || hoje();
+    let fundo = document.querySelector("#relatorio-instalacao");
+    if (!fundo) {
+      fundo = document.createElement("div");
+      fundo.id = "relatorio-instalacao";
+      fundo.className = "relatorio";
+      fundo.setAttribute("role", "dialog");
+      fundo.setAttribute("aria-modal", "true");
+      fundo.setAttribute("aria-label", "Relatório de instalação");
+      fundo.addEventListener("click", (ev) => { if (ev.target === fundo) fecharRelatorio(); });
+      document.body.appendChild(fundo);
+      document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && document.querySelector("#relatorio-instalacao")) fecharRelatorio(); });
+    }
+    desenharRelatorio();
+  }
+  function fecharRelatorio() {
+    const f = document.querySelector("#relatorio-instalacao");
+    if (f) f.remove();
+    document.body.classList.remove("com-relatorio");
+  }
+  function desenharRelatorio() {
+    const fundo = document.querySelector("#relatorio-instalacao");
+    if (!fundo) return;
+    document.body.classList.add("com-relatorio");
+    const caixa = document.createElement("div");
+    caixa.className = "relatorio__caixa";
+    // Filtros
+    const filtros = document.createElement("div");
+    filtros.className = "relatorio__filtros";
+    const tipos = document.createElement("div");
+    tipos.className = "subabas relatorio__tipos";
+    tipos.setAttribute("role", "group");
+    [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]].forEach(([v, nome]) => {
+      const b = botao(nome, "subaba", () => { relatorio.tipo = v; desenharRelatorio(); });
+      b.setAttribute("aria-pressed", String(relatorio.tipo === v));
+      tipos.appendChild(b);
+    });
+    const passo = (d) => {
+      const x = paraData(relatorio.data);
+      if (relatorio.tipo === "mes") x.setMonth(x.getMonth() + d, 1); else x.setDate(x.getDate() + d * (relatorio.tipo === "semana" ? 7 : 1));
+      relatorio.data = paraIso(x);
+      desenharRelatorio();
+    };
+    const navega = document.createElement("div");
+    navega.className = "relatorio__navega";
+    const data = Object.assign(document.createElement("input"), { type: "date", value: relatorio.data });
+    data.setAttribute("aria-label", "Data do relatório");
+    data.addEventListener("change", () => { if (data.value) { relatorio.data = data.value; desenharRelatorio(); } });
+    const ant = botao("‹", "btn btn--linha cal__seta", () => passo(-1));
+    ant.setAttribute("aria-label", "Anterior");
+    const prox = botao("›", "btn btn--linha cal__seta", () => passo(1));
+    prox.setAttribute("aria-label", "Próximo");
+    navega.append(ant, data, prox);
+    const { lista, noPeriodo } = linhasRelatorio();
+    const escolha = (rotulo, chave, nomes) => {
+      const l = document.createElement("label");
+      const sel = document.createElement("select");
+      sel.append(new Option("Todos", ""), ...nomes.map((n) => new Option(n, n)));
+      if (relatorio[chave] && !nomes.includes(relatorio[chave])) sel.appendChild(new Option(relatorio[chave], relatorio[chave]));
+      sel.value = relatorio[chave];
+      sel.addEventListener("change", () => { relatorio[chave] = sel.value; desenharRelatorio(); });
+      l.append(rotulo, sel);
+      return l;
+    };
+    const unicos = (f) => [...new Set(noPeriodo.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    filtros.append(tipos, navega, escolha("Cliente", "cliente", unicos((o) => o.cliente)), escolha("Montador", "montador", unicos((o) => o.montador)));
+    // Conteúdo
+    const { nome } = intervaloRelatorio();
+    const folha = document.createElement("div");
+    folha.className = "relatorio__folha";
+    const h2 = document.createElement("h2");
+    h2.textContent = `Relatório de instalação · ${nome}`;
+    const filtro = [relatorio.cliente ? `Cliente: ${relatorio.cliente}` : "", relatorio.montador ? `Montador: ${relatorio.montador}` : ""].filter(Boolean).join(" · ");
+    const feitas = lista.filter(feitaDe).length;
+    const pedidos = lista.filter((o) => !o.avulsa);
+    const falta = faltaReceber(pedidos.filter((o) => !feitaDe(o)));
+    const resumo = document.createElement("div");
+    resumo.className = "relatorio__resumo";
+    [["Instalações", String(lista.length)], ["Feitas", String(feitas)], ["Pendentes", String(lista.length - feitas)],
+      ["Valor dos pedidos", reais.format(somaTotais(pedidos))], ["A receber (pendentes)", reais.format(falta)]].forEach(([r, v]) => {
+      const c = document.createElement("div");
+      c.append(Object.assign(document.createElement("span"), { textContent: r }), Object.assign(document.createElement("strong"), { textContent: v }));
+      resumo.appendChild(c);
+    });
+    folha.append(h2);
+    if (filtro) folha.appendChild(paragrafo("coluna__soma", filtro));
+    folha.appendChild(resumo);
+    if (lista.length) {
+      const tabela = document.createElement("table");
+      tabela.className = "relatorio__tabela";
+      const cabeca = document.createElement("thead");
+      const tr0 = document.createElement("tr");
+      ["Dia", "Cliente", "Endereço", "Montador", "Pagamento", "Situação"].forEach((t) => tr0.appendChild(Object.assign(document.createElement("th"), { textContent: t })));
+      cabeca.appendChild(tr0);
+      const corpo = document.createElement("tbody");
+      lista.forEach((o) => {
+        const e = extrasDe(o);
+        const tr = document.createElement("tr");
+        if (feitaDe(o)) tr.className = "relatorio__feita";
+        const cel = (t, rotulo) => { const td = document.createElement("td"); td.dataset.rotulo = rotulo; td.textContent = t; tr.appendChild(td); return td; };
+        cel(`${diaCurto(o.instalacao)}${o.periodo ? ` · ${NOME_PERIODO[o.periodo]}` : ""}`, "Dia");
+        const tdC = cel(o.cliente || "sem nome", "Cliente");
+        tdC.appendChild(Object.assign(document.createElement("small"), { textContent: [o.avulsa ? "montagem sem pedido" : o.numero, e.telefone ? `tel. ${e.telefone}` : "", o.obs || ""].filter(Boolean).join(" · ") }));
+        cel([e.endereco, o.bairro].filter(Boolean).join(", ") || "—", "Endereço");
+        cel(o.montador || "—", "Montador");
+        cel(o.avulsa ? "—" : `${reais.format(o.total || 0)} · ${situacaoPagamento(o)}`, "Pagamento");
+        cel(feitaDe(o) ? "Feita" : diasAte(o.instalacao) < 0 ? "Atrasada" : "Agendada", "Situação");
+        corpo.appendChild(tr);
+      });
+      tabela.append(cabeca, corpo);
+      folha.appendChild(tabela);
+    } else {
+      folha.appendChild(paragrafo("grafico__vazio", "Nenhuma instalação neste período."));
+    }
+    const acoes = document.createElement("div");
+    acoes.className = "relatorio__acoes";
+    acoes.append(
+      botao("Imprimir ou salvar PDF", "btn btn--primario", () => window.print()),
+      botao("Mandar no WhatsApp", "btn btn--linha", () => { window.open(`https://wa.me/?text=${encodeURIComponent(textoRelatorio())}`, "_blank", "noopener"); }),
+      botao("Fechar", "btn btn--linha", fecharRelatorio),
+    );
+    caixa.append(filtros, folha, acoes);
+    fundo.replaceChildren(caixa);
+  }
+
   let semDataAberto = false;
   function desenharInstalacao(docs) {
     const caixaKpis = document.querySelector("#kpis-instalacao");
@@ -1714,8 +2174,11 @@
       agenda.replaceChildren(paragrafo("grafico__vazio", "Carregando..."));
       return;
     }
+    if (montagens === null && !buscandoMontagens) carregarMontagens();
+    if (!diaCal) diaCal = hoje();
+    if (!mesCal) mesCal = diaCal.slice(0, 7);
     const n = numerosInstalacao(docs);
-    const cartao = (nome, lista, classe, sub) => {
+    const cartao = (nome, lista, classe, sub, dia) => {
       const c = document.createElement("article");
       c.className = `kpi kpi--etapa ${classe}`;
       const topo = document.createElement("div");
@@ -1730,6 +2193,15 @@
       s.className = "kpi__sub";
       s.textContent = sub;
       c.append(topo, v, s);
+      // Hoje e Amanhã: tocando, o calendário vai para o dia
+      if (dia) {
+        c.classList.add("kpi--clicavel");
+        c.tabIndex = 0;
+        c.setAttribute("role", "button");
+        const ir = () => { diaCal = dia; mesCal = dia.slice(0, 7); desenharPainel(); };
+        c.addEventListener("click", ir);
+        c.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+      }
       return c;
     };
     const turnos = (l) => {
@@ -1737,15 +2209,12 @@
       return l.length ? `${m} de manhã · ${t} à tarde` : "Nenhuma";
     };
     caixaKpis.replaceChildren(
-      cartao("Hoje", n.hoje, "etapa-3", turnos(n.hoje)),
-      cartao("Amanhã", n.amanha, "etapa-2", turnos(n.amanha)),
+      cartao("Hoje", n.hoje, "etapa-3", turnos(n.hoje), hoje()),
+      cartao("Amanhã", n.amanha, "etapa-2", turnos(n.amanha), somarDias(hoje(), 1)),
       cartao("Próximos 7 dias", n.semana, "etapa-1", n.semana.length ? reais.format(somaTotais(n.semana)) : "Nenhuma"),
       cartao("Prontos sem data", n.prontosSemData, "etapa-4", n.prontosSemData.length ? "Falta agendar" : "Todos agendados"),
     );
-    // Agenda: um bloco por dia, com Manhã e Tarde lado a lado (os atrasados primeiro, num bloco só)
-    const porDia = new Map();
-    n.agendados.filter((o) => diasAte(o.instalacao) >= 0).sort((a, b) => a.instalacao.localeCompare(b.instalacao))
-      .forEach((o) => { if (!porDia.has(o.instalacao)) porDia.set(o.instalacao, []); porDia.get(o.instalacao).push(o); });
+    // Agenda: as atrasadas, o calendário do mês e, embaixo, o dia escolhido com as rotas da manhã e da tarde
     const blocos = [];
     desenharSaida();
     const saida = lerSaida();
@@ -1756,12 +2225,12 @@
       ul.className = "coluna__lista";
       if (rota) {
         rota.forEach((p, i) => {
-          const li = fichaInstalacao(p.o);
+          const li = fichaDe(p.o);
           li.insertBefore(etiquetaRota(p, comeco + i), li.children[2]);
           ul.appendChild(li);
         });
       } else {
-        itens.sort((a, b) => String(a.cliente || "").localeCompare(String(b.cliente || ""), "pt-BR")).forEach((o) => ul.appendChild(fichaInstalacao(o)));
+        itens.sort((a, b) => String(a.cliente || "").localeCompare(String(b.cliente || ""), "pt-BR")).forEach((o) => ul.appendChild(fichaDe(o)));
       }
       if (!(rota || itens).length) ul.appendChild(itemVazio(vazio));
       return ul;
@@ -1786,23 +2255,51 @@
       sec.appendChild(lista(n.atrasadas.slice().sort((a, b) => a.instalacao.localeCompare(b.instalacao)), ""));
       blocos.push(sec);
     }
-    porDia.forEach((itens, data) => {
+    const feitasMontagem = (montagens || []).filter((m) => m.feita && m.instalacao);
+    const eventos = n.agendados.concat(feitasMontagem);
+    const ferramentas = document.createElement("div");
+    ferramentas.className = "agenda__ferramentas";
+    ferramentas.append(
+      botao("+ Montagem sem pedido", "btn btn--linha", () => { formMontagem = { id: "" }; desenharPainel(); }),
+      botao("Relatório de instalação", "btn btn--linha", () => abrirRelatorio(diaCal)),
+    );
+    blocos.push(ferramentas);
+    if (montagensLocal && (montagens || []).length) blocos.push(paragrafo("coluna__soma", "As montagens sem pedido estão guardadas só neste aparelho até o servidor ser atualizado."));
+    blocos.push(calendarioInstalacao(eventos));
+    {
+      const data = diaCal;
+      const itens = eventos.filter((o) => o.instalacao === data);
       const d = diasAte(data);
       const titulo = d === 0 ? `Hoje · ${diaCurto(data)}` : d === 1 ? `Amanhã · ${diaCurto(data)}` : diaCurto(data);
-      const falta = faltaReceber(itens);
-      const sec = blocoDia(titulo, `${reais.format(somaTotais(itens))}${falta ? ` · receber no dia ${reais.format(falta)}` : ""}`, d === 0 ? "agenda__dia--hoje" : "", itens);
-      const periodos = document.createElement("div");
-      periodos.className = "agenda__periodos";
+      const pendentes = itens.filter((o) => !o.feita);
+      const falta = faltaReceber(pendentes);
+      const pedidosDia = pendentes.filter((o) => !o.avulsa);
+      const sub = pendentes.length
+        ? [pedidosDia.length ? reais.format(somaTotais(pedidosDia)) : "", falta ? `receber no dia ${reais.format(falta)}` : "",
+          pendentes.length - pedidosDia.length ? plural(pendentes.length - pedidosDia.length, "montagem sem pedido", "montagens sem pedido") : ""].filter(Boolean).join(" · ")
+        : "Nenhuma instalação neste dia.";
+      const sec = blocoDia(titulo, sub, d === 0 ? "agenda__dia--hoje agenda__dia--escolhido" : "agenda__dia--escolhido", pendentes);
+      sec.id = "dia-instalacao";
+      const barra = document.createElement("div");
+      barra.className = "agenda__barra";
+      barra.appendChild(botao("+ Montagem neste dia", "btn btn--linha", () => { formMontagem = { id: "" }; desenharPainel(); }));
+      if (itens.length) barra.appendChild(botao("Relatório do dia", "btn btn--linha", () => { relatorio.tipo = "dia"; abrirRelatorio(data); }));
       // Rota do dia: manhã a partir da saída, a tarde continua de onde a manhã parou, e os sem período no fim
       const rotaDia = [];
       let aqui = inicio;
       const porPeriodo = {};
       ["manha", "tarde", ""].forEach((chave) => {
-        const r = ordenarRota(itens.filter((o) => (o.periodo || "") === chave), aqui);
+        const r = ordenarRota(pendentes.filter((o) => (o.periodo || "") === chave), aqui);
         porPeriodo[chave] = { ordem: r.ordem, comeco: rotaDia.length };
         rotaDia.push(...r.ordem);
         aqui = r.fim || aqui;
       });
+      const b = botaoRota(rotaDia);
+      if (b) barra.appendChild(b);
+      sec.appendChild(barra);
+      if (formMontagem) sec.appendChild(caixaFormMontagem(data));
+      const periodos = document.createElement("div");
+      periodos.className = "agenda__periodos";
       [["manha", "Manhã"], ["tarde", "Tarde"]].forEach(([chave, nome]) => {
         const col = document.createElement("div");
         col.className = "agenda__periodo";
@@ -1819,12 +2316,16 @@
         col.append(h4, lista([], "", porPeriodo[""].ordem, porPeriodo[""].comeco));
         periodos.appendChild(col);
       }
-      const b = botaoRota(rotaDia);
-      if (b) sec.appendChild(b);
       sec.appendChild(periodos);
+      const feitasDia = itens.filter((o) => o.feita);
+      if (feitasDia.length) {
+        const h4 = document.createElement("h4");
+        h4.className = "agenda__feitas";
+        h4.textContent = "Já feitas neste dia";
+        sec.append(h4, lista(feitasDia, ""));
+      }
       blocos.push(sec);
-    });
-    if (!blocos.length) blocos.push(paragrafo("grafico__vazio", "Nenhuma instalação agendada. Escolha o dia nos pedidos abaixo."));
+    }
     // Sem data: primeiro os prontos, depois os em produção e a produzir
     const ordem = (o) => (o.status === "Pronto" ? 0 : o.status === "Em produção" ? 1 : 2);
     const semData = n.semData.slice().sort((a, b) => ordem(a) - ordem(b) || dataDoc(a).localeCompare(dataDoc(b)));
