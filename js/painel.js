@@ -2150,6 +2150,7 @@
     if (!salvosCarregados) {
       caixaKpis.replaceChildren();
       agenda.replaceChildren(paragrafo("grafico__vazio", "Carregando..."));
+      document.querySelector("#topo-instalacao").replaceChildren();
       return;
     }
     if (montagens === null && !buscandoMontagens) carregarMontagens();
@@ -2194,6 +2195,7 @@
     );
     // Agenda: as atrasadas, o calendário do mês e, embaixo, o dia escolhido com as rotas da manhã e da tarde
     const blocos = [];
+    const blocosTopo = [];
     desenharSaida();
     const saida = lerSaida();
     const inicio = (bairroDe(saida.bairro, saida.endereco) || {}).pos || null;
@@ -2241,9 +2243,9 @@
       botao("+ Montagem sem pedido", "btn btn--linha", () => { formMontagem = { id: "" }; desenharPainel(); }),
       botao("Relatório de instalação", "btn btn--linha", () => abrirRelatorio(diaCal)),
     );
-    blocos.push(ferramentas);
-    if (montagensLocal && (montagens || []).length) blocos.push(paragrafo("coluna__soma", "As montagens sem pedido estão guardadas só neste aparelho até o servidor ser atualizado."));
-    blocos.push(calendarioInstalacao(eventos));
+    blocosTopo.push(ferramentas);
+    if (montagensLocal && (montagens || []).length) blocosTopo.push(paragrafo("coluna__soma", "As montagens sem pedido estão guardadas só neste aparelho até o servidor ser atualizado."));
+    blocosTopo.push(calendarioInstalacao(eventos));
     {
       const data = diaCal;
       const itens = eventos.filter((o) => o.instalacao === data);
@@ -2302,7 +2304,7 @@
         h4.textContent = "Já feitas neste dia";
         sec.append(h4, lista(feitasDia, ""));
       }
-      blocos.push(sec);
+      blocosTopo.push(sec);
     }
     // Sem data: primeiro os prontos, depois os em produção e a produzir
     const ordem = (o) => (o.status === "Pronto" ? 0 : o.status === "Em produção" ? 1 : 2);
@@ -2338,6 +2340,7 @@
     if (restoSem.length > max) {
       secSem.appendChild(botao(semDataAberto ? "Mostrar menos" : `Mostrar mais ${restoSem.length - max}`, "link-botao", () => { semDataAberto = !semDataAberto; desenharPainel(); }));
     }
+    document.querySelector("#topo-instalacao").replaceChildren(...blocosTopo);
     agenda.replaceChildren(...blocos, secSem);
     // Recibos que ainda não foram lidos: lê (uma vez) e redesenha com o que falta receber
     const porLer = docs.filter(naoEntregue).filter(recibosPorLer);
