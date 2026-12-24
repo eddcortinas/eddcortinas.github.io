@@ -1834,8 +1834,17 @@
       avisoTela(`Montagem de ${cortar(nova.cliente, 60)} em ${dataBR(nova.instalacao)}${nova.periodo ? ` de ${NOME_PERIODO[nova.periodo]}` : ""}.${res.local ? " (Guardado só neste aparelho por enquanto.)" : ""}`, true);
       desenharPainel();
     });
-    setTimeout(() => { if (!formMontagem.id) cliente.focus(); }, 0);
     return f;
+  }
+  // Abre o formulário e já leva a tela até ele (no celular ele fica abaixo do calendário)
+  function abrirFormMontagem(qual) {
+    formMontagem = qual;
+    desenharPainel();
+    const f = document.querySelector(".montagem-form");
+    if (!f) return;
+    f.scrollIntoView({ behavior: "smooth", block: "start" });
+    const nome = f.querySelector("input");
+    if (nome) nome.focus({ preventScroll: true });
   }
   function fichaMontagem(m) {
     const li = document.createElement("li");
@@ -1868,7 +1877,7 @@
       avisoTela(res.ok ? (m.feita ? `${m.cliente}: voltou para pendente.` : `${m.cliente}: montagem feita.`) : res.erro, res.ok);
       desenharPainel();
     }));
-    acoes.appendChild(botao("Editar", "btn btn--linha", () => { formMontagem = { id: m.id }; diaCal = m.instalacao || diaCal; desenharPainel(); }));
+    acoes.appendChild(botao("Editar", "btn btn--linha", () => { diaCal = m.instalacao || diaCal; mesCal = diaCal.slice(0, 7); abrirFormMontagem({ id: m.id }); }));
     // Apagar: precisa tocar duas vezes
     const apagar = botao("Apagar", "btn btn--linha", async () => {
       if (!apagar.dataset.certeza) {
@@ -2240,7 +2249,7 @@
     const ferramentas = document.createElement("div");
     ferramentas.className = "agenda__ferramentas";
     ferramentas.append(
-      botao("+ Montagem sem pedido", "btn btn--linha", () => { formMontagem = { id: "" }; desenharPainel(); }),
+      botao("+ Montagem sem pedido", "btn btn--linha", () => abrirFormMontagem({ id: "" })),
       botao("Relatório de instalação", "btn btn--linha", () => abrirRelatorio(diaCal)),
     );
     blocosTopo.push(ferramentas);
@@ -2262,7 +2271,7 @@
       sec.id = "dia-instalacao";
       const barra = document.createElement("div");
       barra.className = "agenda__barra";
-      barra.appendChild(botao("+ Montagem neste dia", "btn btn--linha", () => { formMontagem = { id: "" }; desenharPainel(); }));
+      barra.appendChild(botao("+ Montagem neste dia", "btn btn--linha", () => abrirFormMontagem({ id: "" })));
       if (itens.length) barra.appendChild(botao("Relatório do dia", "btn btn--linha", () => { relatorio.tipo = "dia"; abrirRelatorio(data); }));
       // Rota do dia: manhã a partir da saída, a tarde continua de onde a manhã parou, e os sem período no fim
       const rotaDia = [];
