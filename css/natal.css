@@ -1,0 +1,81 @@
+/* =========================================================
+   EDD Cortinas — decoração de Natal
+   Só vale enquanto js/natal.js coloca a classe "natal" no <html>.
+   ========================================================= */
+
+/* ---------- Neve ---------- */
+.natal-neve {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 80; /* abaixo do cabeçalho e do botão de WhatsApp */
+  pointer-events: none;
+}
+
+/* ---------- Luzes ---------- */
+.natal-luzes {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 40px;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity .3s;
+}
+.natal-luzes svg { display: block; }
+.header.is-scrolled .natal-luzes,
+.menu-aberto .natal-luzes { opacity: 0; }
+.natal-luzes__fio { fill: none; stroke: #7d8cb5; stroke-width: 1.6; }
+.natal-luz { animation: natal-pisca 3.2s ease-in-out infinite; }
+.natal-luz--1 { animation-delay: -.8s; }
+.natal-luz--2 { animation-delay: -1.6s; }
+.natal-luz--3 { animation-delay: -2.4s; }
+.natal-luz__brilho { opacity: .28; }
+@keyframes natal-pisca { 50% { opacity: .6; } }
+
+/* Sobre o azul-noite o cabeçalho translúcido ficaria cinza */
+.natal .header { background: var(--areia); }
+
+/* ---------- Topo da página inicial em azul-noite ---------- */
+.natal .hero:not(.hero--modelo) {
+  position: relative;
+  padding-bottom: 170px;
+  color: var(--areia);
+  background: linear-gradient(180deg, var(--azul-escuro), var(--azul) 70%, #17307a);
+}
+.natal .hero:not(.hero--modelo) .hero__inner { position: relative; z-index: 1; }
+.natal .hero:not(.hero--modelo) .eyebrow { color: #F7A867; }
+.natal .hero:not(.hero--modelo) .hero__lead { color: #d5dcee; }
+.natal .hero:not(.hero--modelo) .btn--primary { background: var(--areia); color: var(--azul); }
+.natal .hero:not(.hero--modelo) .btn--primary:hover { background: var(--branco); }
+.natal .hero:not(.hero--modelo) .btn--outline { border-color: var(--areia); color: var(--areia); }
+.natal .hero:not(.hero--modelo) .btn--outline:hover { background: var(--areia); color: var(--azul); }
+
+.natal-saudacao {
+  margin-bottom: 18px;
+  font: 600 clamp(1.3rem, 2.2vw, 1.6rem)/1.2 var(--fonte-titulo);
+  color: #FFC84A;
+}
+
+.natal-chao {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 150px;
+  pointer-events: none;
+}
+.natal-chao svg { display: block; width: 100%; height: 100%; }
+.natal-chao__frente { fill: var(--areia); }
+
+@media (max-width: 860px) {
+  .natal .hero:not(.hero--modelo) { padding-top: calc(var(--header-h) + 56px); padding-bottom: 130px; }
+  .natal-chao { height: 110px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .natal-luz { animation: none; }
+}
+@media print {
+  .natal-neve, .natal-luzes { display: none; }
+}

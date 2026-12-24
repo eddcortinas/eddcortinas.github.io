@@ -178,6 +178,8 @@ def pagina(m):
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css?v={V_CSS}">
+  <link rel="stylesheet" href="css/natal.css?v=1">
+  <script src="js/natal.js?v=1"></script>
 
   <script type="application/ld+json">
   {json.dumps(ld, ensure_ascii=False)}
