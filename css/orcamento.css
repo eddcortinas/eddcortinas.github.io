@@ -1052,3 +1052,5 @@ body.com-relatorio { overflow: hidden; }
   .nota__item .nota__desc { grid-column: 1 / -1; }
   .fiscal__perfil { grid-template-columns: 1fr 1fr; }
 }
+
+.instalacao--topo { margin-bottom: 16px; }
