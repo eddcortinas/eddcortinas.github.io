@@ -45,7 +45,8 @@
   const D = () => window.finDados;
   const secao = (opcoes) => (opcoes && opcoes.secao) || document.querySelector('[data-painel-aba="financeiro"]');
   const mesValido = (mes) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(mes || "") ? mes : mesHoje());
-  const ehAdm = () => { const b = document.querySelector("#abrir-acessos"); return !!b && !b.hidden; };
+  // Vê e mexe nas contas: o administrador e quem tem a função Financeiro
+  const ehAdm = () => papelAtual === "admin" || papelAtual === "financeiro";
   const mesHoje = () => hoje().slice(0, 7);
   // "Novembro" no ano de hoje; "Novembro de 2025" em outro ano
   const rotuloMes = (mes) => (mes.slice(0, 4) === mesHoje().slice(0, 4) ? nomeMes(mes).replace(/ de \d{4}$/, "") : nomeMes(mes));
@@ -367,7 +368,8 @@
     q.append(botao(texto, "fin-linha__nome", abrir, rotulo), criar("small", "", detalhe));
     return q;
   }
-  const abrirDoc = (o) => () => abrirSalvo(o.id, o.total);
+  // Quem é do Financeiro não abre o gerador: o documento abre na tela Recibo
+  const abrirDoc = (o) => () => (papelAtual === "financeiro" ? abrirParaReceber(o.id) : abrirSalvo(o.id, o.total));
   const rotuloAbrir = (o) => `Abrir ${o.tipo === "Pedido" ? "o pedido" : "o orçamento"} de ${o.cliente || "sem nome"}`;
   // Instalação marcada na Produção (o dia em que costuma entrar o restante): " · instala 16/12 de manhã"
   function textoInstalacao(o) {

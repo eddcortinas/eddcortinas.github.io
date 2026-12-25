@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=44">
+  <link rel="stylesheet" href="css/orcamento.css?v=45">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -65,18 +65,18 @@
     <nav class="menu" id="menu-lateral" aria-label="Menu do gerador">
       <!-- Clicar na logo volta para o Painel -->
       <button type="button" class="menu__marca" data-ir="painel" title="Voltar para o Painel"><img src="img/logo-edd-cortinas.png" alt="EDD Cortinas: voltar para o Painel" class="menu__logo"></button>
-      <p class="menu__grupo">Vendas</p>
-      <button type="button" class="menu__item" data-tela="painel" title="Painel"><svg class="ico"><use href="#i-painel"/></svg><span>Painel</span></button>
-      <button type="button" class="menu__item" data-tela="orcamento" title="Gerador"><svg class="ico"><use href="#i-gerador"/></svg><span>Gerador</span></button>
-      <button type="button" class="menu__item" data-tela="lista" id="abrir-lista" title="Orçamentos"><svg class="ico"><use href="#i-lista"/></svg><span>Orçamentos</span></button>
-      <button type="button" class="menu__item" data-tela="clientes" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
+      <p class="menu__grupo" data-papeis="vendedor">Vendas</p>
+      <button type="button" class="menu__item" data-tela="painel" data-papeis="vendedor" title="Painel"><svg class="ico"><use href="#i-painel"/></svg><span>Painel</span></button>
+      <button type="button" class="menu__item" data-tela="orcamento" data-papeis="vendedor" title="Gerador"><svg class="ico"><use href="#i-gerador"/></svg><span>Gerador</span></button>
+      <button type="button" class="menu__item" data-tela="lista" data-papeis="vendedor" id="abrir-lista" title="Orçamentos"><svg class="ico"><use href="#i-lista"/></svg><span>Orçamentos</span></button>
+      <button type="button" class="menu__item" data-tela="clientes" data-papeis="vendedor" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
       <p class="menu__grupo">Operação</p>
-      <button type="button" class="menu__item" data-tela="producao" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
-      <button type="button" class="menu__item" data-tela="instalacao" title="Instalação"><svg class="ico"><use href="#i-instalacao"/></svg><span>Instalação</span></button>
-      <button type="button" class="menu__item" data-tela="recibo" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
+      <button type="button" class="menu__item" data-tela="producao" data-papeis="" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
+      <button type="button" class="menu__item" data-tela="instalacao" data-papeis="instalador" title="Instalação"><svg class="ico"><use href="#i-instalacao"/></svg><span>Instalação</span></button>
+      <button type="button" class="menu__item" data-tela="recibo" data-papeis="vendedor financeiro" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
       <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js). Um item só, que abre a
            tela principal dela (Importar extrato e Relatório abrem de dentro, com "Voltar ao Financeiro") -->
-      <button type="button" class="menu__item" data-tela="financeiro" data-parte="resumo" title="Financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Financeiro</span></button>
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="resumo" data-papeis="financeiro" title="Financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Financeiro</span></button>
       <div class="menu__rodape">
         <button type="button" class="menu__item" id="abrir-acessos" title="Acessos" hidden><svg class="ico"><use href="#i-acessos"/></svg><span>Acessos</span></button>
         <div class="menu__usuario">
@@ -97,7 +97,7 @@
       <button type="button" class="topo__marca" data-ir="painel" title="Voltar para o Painel"><img src="img/logo-edd-cortinas.png" alt="EDD Cortinas: voltar para o Painel" class="topo__logo"></button>
       <p class="topo__titulo" id="topo-titulo">Painel</p>
       <div class="topo__acoes">
-        <button type="button" class="btn btn--primario topo__novo" id="novo-topo"><svg class="ico"><use href="#i-mais"/></svg><span>Novo orçamento</span></button>
+        <button type="button" class="btn btn--primario topo__novo" id="novo-topo" data-papeis="vendedor"><svg class="ico"><use href="#i-mais"/></svg><span>Novo orçamento</span></button>
       </div>
     </header>
 
@@ -112,7 +112,7 @@
           </div>
           <div class="painel__controles">
             <!-- Abas: qualquer outra (ex.: Financeiro) entra com um botão data-aba e uma section data-painel-aba -->
-            <div class="abas" role="tablist" aria-label="Partes do painel">
+            <div class="abas" data-papeis="" role="tablist" aria-label="Partes do painel">
               <button type="button" class="aba" role="tab" id="aba-comercial" aria-controls="painel-comercial" aria-selected="true" data-aba="comercial">Comercial</button>
               <button type="button" class="aba" role="tab" id="aba-producao" aria-controls="painel-producao" aria-selected="false" data-aba="producao">Produção</button>
               <button type="button" class="aba" role="tab" id="aba-instalacao" aria-controls="painel-instalacao" aria-selected="false" data-aba="instalacao">Instalação</button>
@@ -201,7 +201,7 @@
               </div>
               <ul class="docs" id="ultimos"></ul>
             </section>
-            <section class="cartao cartao--agora" aria-labelledby="agora-titulo">
+            <section class="cartao cartao--agora" data-papeis="" aria-labelledby="agora-titulo">
               <div class="cartao__topo">
                 <h2 id="agora-titulo">Produção agora</h2>
                 <button type="button" class="link-botao" data-ir="producao">Abrir</button>
@@ -356,7 +356,7 @@
 
             <!-- Margem: só para você, não vai no PDF. Custos estimados pela tabela ou escritos em cada item -->
             <!-- Fica fechada: abre só passando o mouse em cima ou tocando no botão, para o cliente não ver na tela -->
-            <div class="margem" id="margem" hidden>
+            <div class="margem" id="margem" data-papeis="" hidden>
               <button type="button" class="margem__abrir" id="margem-abrir" aria-expanded="false" aria-controls="margem-conteudo">
                 <span class="margem__titulo">Margem</span>
                 <span class="margem__estado"><span class="margem__fechada">passe o mouse ou toque para ver</span><span class="margem__aberta">só para você, não vai no PDF · toque para esconder</span></span>
@@ -428,7 +428,7 @@
           </div>
           <p class="erro" id="recibo-lista-msg" role="status" hidden></p>
           <ul class="salvos__lista recibo-docs" id="recibo-docs"></ul>
-          <p class="dica recibo-escolha__avulso">Recibo sem orçamento (serviço avulso)? <button type="button" class="link-botao" id="recibo-avulso">Fazer recibo avulso</button></p>
+          <p class="dica recibo-escolha__avulso" data-papeis="vendedor">Recibo sem orçamento (serviço avulso)? <button type="button" class="link-botao" id="recibo-avulso">Fazer recibo avulso</button></p>
         </div>
 
         <!-- Passo 2: documento escolhido e o recibo dele -->
@@ -440,7 +440,7 @@
             </div>
             <div class="recibo-doc__acoes">
               <button type="button" class="btn btn--linha" id="recibo-trocar">Trocar documento</button>
-              <button type="button" class="link-botao" id="recibo-ver-gerador">Ver no gerador</button>
+              <button type="button" class="link-botao" id="recibo-ver-gerador" data-papeis="vendedor">Ver no gerador</button>
             </div>
           </div>
           <!-- Recibo avulso: dados do cliente (vão para os campos do gerador) -->
@@ -640,9 +640,17 @@
     </div>
     <p class="dica">Só entra quem estiver nesta lista. A pessoa entra com o e-mail e a senha que você definir aqui. Para trocar a senha de alguém, adicione o mesmo e-mail de novo.</p>
     <form class="acessos__novo" id="form-acesso" novalidate>
+      <label>Nome<input name="nome" autocomplete="off" maxlength="60" placeholder="Nome da pessoa" required></label>
+      <label>Função<select name="papel" required>
+        <option value="">Escolher</option>
+        <option value="vendedor">Vendedor</option>
+        <option value="financeiro">Financeiro</option>
+        <option value="instalador">Instalador</option>
+      </select></label>
       <label>E-mail<input type="email" name="email" autocomplete="off" required></label>
       <label>Senha (mín. 6)<input name="senha" autocomplete="new-password" minlength="6" required></label>
-      <button type="submit" class="btn btn--primario">Adicionar</button>
+      <p class="dica acessos__funcao" id="acesso-funcao">Escolha a função para ver o que a pessoa vai enxergar.</p>
+      <button type="submit" class="btn btn--primario">Criar acesso</button>
     </form>
     <p class="erro" id="acessos-msg" role="status" hidden></p>
     <ul class="acessos__lista" id="lista-acessos"></ul>
@@ -704,7 +712,7 @@
         <label class="c-desc"><span class="item__desc-rotulo">Descrição (tecido, cor, comando, instalação...)</span><input data-campo="descricao"></label>
         <label class="c-unit">Valor unitário<input data-campo="unitario" inputmode="decimal" placeholder="automático"></label>
         <!-- Custo do item: só para a margem (não vai no PDF). Vazio = estimado pela tabela -->
-        <label class="c-custo" title="Só para a margem do orçamento. Não vai no PDF">Custo interno<input data-campo="custo" inputmode="decimal" placeholder="estimado"></label>
+        <label class="c-custo" data-papeis="" title="Só para a margem do orçamento. Não vai no PDF">Custo interno<input data-campo="custo" inputmode="decimal" placeholder="estimado"></label>
       </div>
       <div class="item__rodape">
         <p class="item__calc" data-campo="calc"></p>
@@ -719,13 +727,13 @@
   <script src="js/amostras-tecidos.js?v=1" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/rota.js?v=1" defer></script>
-  <script src="js/painel.js?v=19" defer></script>
-  <script src="js/orcamento.js?v=64" defer></script>
+  <script src="js/painel.js?v=20" defer></script>
+  <script src="js/orcamento.js?v=65" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
   <script src="js/prod-relatorio.js?v=1" defer></script>
   <script src="js/fin-dados.js?v=1" defer></script>
   <script src="js/fin-relatorio.js?v=1" defer></script>
-  <script src="js/financeiro.js?v=7" defer></script>
+  <script src="js/financeiro.js?v=8" defer></script>
 </body>
 </html>

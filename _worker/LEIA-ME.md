@@ -32,6 +32,11 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
   leva até 1 minuto para mostrar um documento novo e dois salvos em seguida ganhavam o mesmo número.
   `POST /orcamentos/renumerar` agora só renumera **orçamentos**: pedidos (tipo Pedido ou status Aprovado, Em produção,
   Pronto, Instalado) ficam com o número que têm, e os números deles são pulados. A resposta traz `pedidos`.
+- **Função de cada acesso (dez/2026):** `POST /usuarios` recebe também `nome` e `papel` (`vendedor`, `financeiro` ou `instalador`);
+  `POST /usuarios/papel` (`{ email, papel }`) troca a função sem mexer na senha; `GET /usuarios`, `/login` e `/eu` devolvem os dois.
+  O servidor confere a função em cada pedido (ver `PAPEIS` no código). Acesso antigo, sem `papel`, vale como vendedor.
+  **Publicar o worker antes do site:** com o worker antigo, todo acesso novo funciona como vendedor (o gerador avisa).
+
 - Em 12/12/2026 o worker no ar ainda era o de 14/10/2026 (contador simples `cfg:numero`, sem `dt`, `pr` nem `/financeiro`).
 
 ## Publicar só o Financeiro (quando o worker no ar ainda é o antigo)

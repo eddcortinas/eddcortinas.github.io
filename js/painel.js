@@ -12,7 +12,9 @@
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
        parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
      (data-tela="nome" data-parte="parte"); o Financeiro tem um item só, que abre a tela principal dele
-     (data-parte="resumo"). Item com data-so-adm só aparece para o administrador.
+     (data-parte="resumo").
+   - Função do acesso (PERMITE): vendedor, financeiro e instalador só abrem as telas e abas da função deles.
+     No HTML, data-papeis diz quem vê cada parte, além do administrador (css/orcamento.css)
    - Clientes: cadastro tirado dos orçamentos e pedidos salvos
    Os números vêm da mesma lista de "Meus orçamentos" (js/orcamento.js: orcamentosSalvos,
    clientes, mesDe, nomeMes, api...). Este arquivo carrega antes do gerador e só usa essas
@@ -53,7 +55,17 @@
   let mesesPainel = [];    // meses que aparecem na escolha de mês
   let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
   let nomeUsuario = "";
-  let admPainel = false;   // quem entrou é administrador (itens do menu com data-so-adm)
+  let papelPainel = "vendedor"; // função de quem entrou: "admin", "vendedor", "financeiro" ou "instalador"
+  // Telas e abas de cada função (a primeira aba é a que abre). O administrador abre tudo
+  const PERMITE = {
+    vendedor: { telas: ["painel", "orcamento", "lista", "clientes", "recibo"], abas: ["comercial"] },
+    financeiro: { telas: ["painel", "recibo"], abas: ["financeiro"] },
+    instalador: { telas: ["painel"], abas: ["instalacao"] },
+  };
+  const NOME_PAPEL = { admin: "Administrador", vendedor: "Vendedor", financeiro: "Financeiro", instalador: "Instalador" };
+  const abaInicial = () => (PERMITE[papelPainel] ? PERMITE[papelPainel].abas[0] : "comercial");
+  // Instalador não vê valores nem pagamentos (o servidor também não manda)
+  const verValores = () => papelPainel !== "instalador";
   let verTabela = false;
   let grafico = null;      // { ano, dados, ate, sel } do último desenho
   let larguraGrafico = 0;
@@ -99,9 +111,10 @@
     else irPara(b.dataset.ir);
   }));
 
-  const ehAba = (nome) => ABAS_FIXAS.includes(nome) || !!(nome && window.painelAbas[nome]);
+  const ehAba = (nome) => (ABAS_FIXAS.includes(nome) || !!(nome && window.painelAbas[nome])) &&
+    (!PERMITE[papelPainel] || PERMITE[papelPainel].abas.includes(nome));
   function irPara(destino, parte) {
-    if (destino === "painel") return mostrarTela("painel", { aba: "comercial" });
+    if (destino === "painel") return mostrarTela("painel", { aba: abaInicial() });
     if (ehAba(destino)) {
       // Item do menu de uma parte da aba (ex.: Financeiro, que abre a tela principal dele)
       const registro = window.painelAbas[destino];
@@ -115,9 +128,9 @@
 
   /* ---------- Troca de tela ---------- */
   function mostrarTela(nome, { aba: novaAba, rolar = true } = {}) {
-    if (!TELAS.includes(nome)) nome = "painel";
+    if (!TELAS.includes(nome) || (PERMITE[papelPainel] && !PERMITE[papelPainel].telas.includes(nome))) nome = "painel";
     sincronizarAbas();
-    if (novaAba) aba = ehAba(novaAba) ? novaAba : "comercial";
+    if (novaAba) aba = ehAba(novaAba) ? novaAba : abaInicial();
     document.querySelectorAll("[data-tela-corpo]").forEach((s) => { s.hidden = s.dataset.telaCorpo !== nome; });
     telaAtual = nome;
     document.querySelector("#topo-titulo").textContent = TITULOS[nome];
@@ -153,11 +166,14 @@
     else mostrarTela(t || "painel");
   }
   // Quem entrou: nome e iniciais no menu; primeiro nome na saudação do painel
-  function mostrarUsuario(adm, usuario) {
-    nomeUsuario = usuario || "";
-    admPainel = !!adm;
+  function mostrarUsuario(adm, usuario, papel, nome) {
+    nomeUsuario = nome || usuario || "";
+    // Servidor antigo não manda a função: quem não é administrador fica como vendedor
+    papelPainel = adm ? "admin" : PERMITE[papel] ? papel : "vendedor";
+    Object.keys(PERMITE).forEach((p) => document.body.classList.toggle(`acesso-${p}`, p === papelPainel));
+    aba = abaInicial();
     document.querySelectorAll(".usuario-nome").forEach((e) => { e.textContent = nomeUsuario; });
-    document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = adm ? "Administrador" : ""; });
+    document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = NOME_PAPEL[papelPainel]; });
     document.querySelectorAll("[data-iniciais]").forEach((e) => { e.textContent = iniciais(nomeUsuario); });
   }
   const partesDoNome = (u) => String(u || "").split("@")[0].split(/[._\-\s]+/).filter(Boolean);
@@ -362,13 +378,13 @@
       botaoAba.hidden = false;
       // Itens do menu da aba (um só, ou um por parte) e o título do grupo deles
       document.querySelectorAll(`.menu [data-tela="${nome}"]`).forEach((item) => {
-        item.hidden = item.hasAttribute("data-so-adm") && !admPainel;
+        item.hidden = false;
       });
       document.querySelectorAll(`.menu [data-grupo="${nome}"]`).forEach((g) => { g.hidden = false; });
     });
   }
   function mostrarAba(nome) {
-    aba = ehAba(nome) ? nome : "comercial";
+    aba = ehAba(nome) ? nome : abaInicial();
     caixaAbas.querySelectorAll(".aba").forEach((b) => {
       const sim = b.dataset.aba === aba;
       b.setAttribute("aria-selected", String(sim));
@@ -1373,6 +1389,15 @@
   // Abre o pedido no Recibo, já no restante (ou no total, se ainda não pagou nada)
   const reciboDaInstalacao = (o) => abrirParaReceber(o.id);
   let lendoRecibos = false;
+  // Instalador: endereço e telefone na própria ficha, porque ele não abre o pedido
+  function contatoDaFicha(o) {
+    const e = extrasDoDoc(o);
+    const p = document.createElement("span");
+    p.className = "ficha__info";
+    p.append([e.endereco, e.cidade].filter(Boolean).join(", ") || "Sem endereço no pedido");
+    if (e.telefone) p.append(" · ", Object.assign(document.createElement("a"), { href: `tel:${e.telefone}`, textContent: `tel. ${e.telefone}` }));
+    return p;
+  }
   // Pedido na agenda: nº, cliente, valor, etapa, o campo da instalação, o pagamento e "Instalado"
   function fichaInstalacao(o) {
     const li = document.createElement("li");
@@ -1388,7 +1413,7 @@
     const valor = document.createElement("span");
     valor.className = "ficha__valor";
     valor.textContent = reais.format(o.total || 0);
-    topo.append(etiquetaDoc(o), valor);
+    topo.append(etiquetaDoc(o), verValores() ? valor : "");
     const cliente = document.createElement("span");
     cliente.className = "ficha__cliente";
     cliente.textContent = o.cliente || "sem nome";
@@ -1426,9 +1451,10 @@
       rec.setAttribute("aria-label", `${rec.textContent}: ${o.numero || ""} (${o.cliente || "sem nome"})`);
       acoes.appendChild(rec);
     }
-    acoes.appendChild(botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
+    if (verValores()) acoes.appendChild(botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
     const caixaInst = campoInstalacao(o);
-    caixaInst.insertBefore(pagamento, caixaInst.children[1]);
+    if (verValores()) caixaInst.insertBefore(pagamento, caixaInst.children[1]);
+    else caixaInst.insertBefore(contatoDaFicha(o), caixaInst.children[1]);
     li.append(topo, cliente, info, caixaInst, acoes);
     return li;
   }
@@ -1636,7 +1662,7 @@
     cab.append(h3, qtd);
     const bairros = [...new Set(paradas.map((p) => p.bairro).filter(Boolean))];
     const falta = faltaReceber(paradas.map((p) => p.o));
-    sec.append(cab, paragrafo("coluna__soma", [bairros.join(", ") || "Sem bairro conhecido", reais.format(somaTotais(paradas.map((p) => p.o))), falta ? `receber ${reais.format(falta)}` : ""].filter(Boolean).join(" · ")));
+    sec.append(cab, paragrafo("coluna__soma", [bairros.join(", ") || "Sem bairro conhecido", verValores() ? reais.format(somaTotais(paradas.map((p) => p.o))) : "", falta ? `receber ${reais.format(falta)}` : ""].filter(Boolean).join(" · ")));
     // Dia e montador da rota
     const campos = document.createElement("div");
     campos.className = "rota-sug__campos";
@@ -1675,7 +1701,7 @@
       if (p.prioridade) li.classList.add("rota-sug__prioridade");
       const lado = document.createElement("div");
       lado.className = "rota-sug__lado";
-      lado.append(seletorPrioridade(p.o), botao("Abrir", "link-botao", () => abrirSalvo(p.o.id, p.o.total)));
+      lado.append(seletorPrioridade(p.o), verValores() ? botao("Abrir", "link-botao", () => abrirSalvo(p.o.id, p.o.total)) : "");
       li.append(rotulo, lado);
       ul.appendChild(li);
       return { cx, p, periodo: i < manha ? "manha" : "tarde" };
@@ -2002,7 +2028,7 @@
   }
   const feitaDe = (o) => (o.avulsa ? o.feita : o.status === "Instalado");
   function situacaoPagamento(o) {
-    if (o.avulsa) return "";
+    if (o.avulsa || !verValores()) return "";
     const p = pagamentoDoDoc(o);
     return !p ? "conferir recibos" : p.falta ? `receber ${reais.format(p.falta)}` : "pago";
   }
@@ -2106,7 +2132,7 @@
     const resumo = document.createElement("div");
     resumo.className = "relatorio__resumo";
     [["Instalações", String(lista.length)], ["Feitas", String(feitas)], ["Pendentes", String(lista.length - feitas)],
-      ["Valor dos pedidos", reais.format(somaTotais(pedidos))], ["A receber (pendentes)", reais.format(falta)]].forEach(([r, v]) => {
+      ...(verValores() ? [["Valor dos pedidos", reais.format(somaTotais(pedidos))], ["A receber (pendentes)", reais.format(falta)]] : [])].forEach(([r, v]) => {
       const c = document.createElement("div");
       c.append(Object.assign(document.createElement("span"), { textContent: r }), Object.assign(document.createElement("strong"), { textContent: v }));
       resumo.appendChild(c);
@@ -2119,7 +2145,7 @@
       tabela.className = "relatorio__tabela";
       const cabeca = document.createElement("thead");
       const tr0 = document.createElement("tr");
-      ["Dia", "Cliente", "Endereço", "Montador", "Pagamento", "Situação"].forEach((t) => tr0.appendChild(Object.assign(document.createElement("th"), { textContent: t })));
+      ["Dia", "Cliente", "Endereço", "Montador", ...(verValores() ? ["Pagamento"] : []), "Situação"].forEach((t) => tr0.appendChild(Object.assign(document.createElement("th"), { textContent: t })));
       cabeca.appendChild(tr0);
       const corpo = document.createElement("tbody");
       lista.forEach((o) => {
@@ -2132,7 +2158,7 @@
         tdC.appendChild(Object.assign(document.createElement("small"), { textContent: [o.avulsa ? "montagem sem pedido" : o.numero, e.telefone ? `tel. ${e.telefone}` : "", o.obs || ""].filter(Boolean).join(" · ") }));
         cel([e.endereco, o.bairro].filter(Boolean).join(", ") || "—", "Endereço");
         cel(o.montador || "—", "Montador");
-        cel(o.avulsa ? "—" : `${reais.format(o.total || 0)} · ${situacaoPagamento(o)}`, "Pagamento");
+        if (verValores()) cel(o.avulsa ? "—" : `${reais.format(o.total || 0)} · ${situacaoPagamento(o)}`, "Pagamento");
         cel(feitaDe(o) ? "Feita" : diasAte(o.instalacao) < 0 ? "Atrasada" : "Agendada", "Situação");
         corpo.appendChild(tr);
       });
@@ -2199,7 +2225,7 @@
     caixaKpis.replaceChildren(
       cartao("Hoje", n.hoje, "etapa-3", turnos(n.hoje), hoje()),
       cartao("Amanhã", n.amanha, "etapa-2", turnos(n.amanha), somarDias(hoje(), 1)),
-      cartao("Próximos 7 dias", n.semana, "etapa-1", n.semana.length ? reais.format(somaTotais(n.semana)) : "Nenhuma"),
+      cartao("Próximos 7 dias", n.semana, "etapa-1", !n.semana.length ? "Nenhuma" : verValores() ? reais.format(somaTotais(n.semana)) : turnos(n.semana)),
       cartao("Prontos sem data", n.prontosSemData, "etapa-4", n.prontosSemData.length ? "Falta agendar" : "Todos agendados"),
     );
     // Agenda: as atrasadas, o calendário do mês e, embaixo, o dia escolhido com as rotas da manhã e da tarde
@@ -2264,7 +2290,7 @@
       const falta = faltaReceber(pendentes);
       const pedidosDia = pendentes.filter((o) => !o.avulsa);
       const sub = pendentes.length
-        ? [pedidosDia.length ? reais.format(somaTotais(pedidosDia)) : "", falta ? `receber no dia ${reais.format(falta)}` : "",
+        ? [!pedidosDia.length ? "" : verValores() ? reais.format(somaTotais(pedidosDia)) : plural(pedidosDia.length, "pedido", "pedidos"), falta ? `receber no dia ${reais.format(falta)}` : "",
           pendentes.length - pedidosDia.length ? plural(pendentes.length - pedidosDia.length, "montagem sem pedido", "montagens sem pedido") : ""].filter(Boolean).join(" · ")
         : "Nenhuma instalação neste dia.";
       const sec = blocoDia(titulo, sub, d === 0 ? "agenda__dia--hoje agenda__dia--escolhido" : "agenda__dia--escolhido", pendentes);

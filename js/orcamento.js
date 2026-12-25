@@ -1726,7 +1726,8 @@ async function gerarRecibo() {
   doc.setFont("helvetica", "bold"); doc.setFontSize(10);
   doc.text(EMPRESA.nome, xc, yA + (ass ? 8 : 5.5), { align: "center" });
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...CINZA);
-  const sob = [f.vendedor.value.trim(), EMPRESA.linhas.find((l) => l.startsWith("CNPJ"))].filter(Boolean);
+  // Com a assinatura desenhada, embaixo vai o nome de quem assinou, e não o do vendedor
+  const sob = [ass ? ASSINANTE : f.vendedor.value.trim(), EMPRESA.linhas.find((l) => l.startsWith("CNPJ"))].filter(Boolean);
   sob.forEach((l, i) => doc.text(txt(l), xc, yA + (ass ? 13 : 10.5) + i * 4.5, { align: "center" }));
 
   rodapePDF(doc, r.numero ? `Recibo Nº ${r.numero}` : "Recibo");
@@ -2056,13 +2057,18 @@ function mostrarErroLogin(texto) {
   loginErro.hidden = false;
 }
 let usuarioAtual = "";
-function liberar(adm, usuario) {
+let papelAtual = "vendedor"; // "admin", "vendedor", "financeiro" ou "instalador" (o servidor confere em cada pedido)
+const ASSINANTE = form.vendedor.defaultValue; // de quem é a assinatura desenhada no recibo
+function liberar({ adm, usuario, papel, nome }) {
+  papelAtual = adm ? "admin" : ["financeiro", "instalador"].includes(papel) ? papel : "vendedor";
+  // Vendedor: os orçamentos novos já saem com o nome do acesso dele
+  form.vendedor.defaultValue = papelAtual === "vendedor" && nome ? nome : ASSINANTE;
   document.body.classList.remove("bloqueado");
   botaoAcessos.hidden = !adm;
   botaoRenumerar.hidden = !adm;
   usuarioAtual = usuario || "";
   // Menu e painel (js/painel.js): nome no topo e primeira tela (painel, ou o gerador se veio de um link do site)
-  mostrarUsuario(adm, usuarioAtual);
+  mostrarUsuario(adm, usuarioAtual, papelAtual, nome);
   abrirTelaInicial();
   iniciar();
 }
@@ -2087,7 +2093,7 @@ formLogin.addEventListener("submit", async (e) => {
   }
   try { (formLogin.lembrar.checked ? localStorage : sessionStorage).setItem(CHAVE_ACESSO, r.acesso); } catch (err) {}
   formLogin.reset();
-  liberar(r.adm, r.usuario);
+  liberar(r);
 });
 
 document.querySelector("#sair").addEventListener("click", () => {
@@ -2114,6 +2120,15 @@ function botaoLinha(texto, acao) {
   b.addEventListener("click", async () => { b.disabled = true; await acao(); });
   return b;
 }
+const PAPEIS_ACESSO = {
+  vendedor: ["Vendedor", "Vê só os orçamentos, pedidos, clientes e recibos que ele mesmo fez. Não vê custo, margem, Produção, Instalação nem Financeiro."],
+  financeiro: ["Financeiro", "Vê o Financeiro completo (contas a pagar e a receber, extrato e relatório) e faz os recibos de todos os pedidos. Não cria nem altera orçamentos."],
+  instalador: ["Instalador", "Vê só a agenda de Instalação, com nome, endereço e telefone dos clientes. Não vê valores nem pagamentos."],
+};
+const TEXTO_FUNCAO = document.querySelector("#acesso-funcao").textContent;
+const mostrarFuncao = () => { document.querySelector("#acesso-funcao").textContent = (PAPEIS_ACESSO[formAcesso.papel.value] || ["", TEXTO_FUNCAO])[1]; };
+formAcesso.papel.addEventListener("change", mostrarFuncao);
+
 async function carregarAcessos() {
   listaAcessos.innerHTML = '<li class="vazio">Carregando...</li>';
   const r = await api("GET", "/usuarios").catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
@@ -2127,7 +2142,20 @@ async function carregarAcessos() {
     const li = document.createElement("li");
     const email = document.createElement("span");
     email.className = "email";
-    email.textContent = u.email;
+    email.textContent = u.nome || u.email;
+    if (u.nome) email.appendChild(Object.assign(document.createElement("small"), { textContent: u.email }));
+    // Função: trocar aqui vale na hora, sem mudar a senha
+    const funcao = document.createElement("select");
+    funcao.setAttribute("aria-label", `Função de ${u.nome || u.email}`);
+    Object.entries(PAPEIS_ACESSO).forEach(([v, [n]]) => funcao.append(new Option(n, v)));
+    funcao.value = u.papel || "vendedor";
+    funcao.disabled = !u.papel; // servidor antigo: ainda não guarda a função
+    funcao.addEventListener("change", async () => {
+      funcao.disabled = true;
+      const res = await api("POST", "/usuarios/papel", { email: u.email, papel: funcao.value }).catch(() => ({ ok: false }));
+      avisoAcessos(res.ok ? `${u.nome || u.email} agora é ${PAPEIS_ACESSO[funcao.value][0]}.` : res.erro || "Não deu certo, tente de novo.", res.ok);
+      carregarAcessos();
+    });
     const status = document.createElement("span");
     status.className = `status${u.ativo ? "" : " status--bloq"}`;
     status.textContent = u.ativo ? "Liberado" : "Bloqueado";
@@ -2142,7 +2170,7 @@ async function carregarAcessos() {
       avisoAcessos(res.ok ? `${u.email} removido.` : res.erro || "Não deu certo, tente de novo.", res.ok);
       carregarAcessos();
     });
-    li.append(email, status, alternar, remover);
+    li.append(email, funcao, status, alternar, remover);
     listaAcessos.appendChild(li);
   });
 }
@@ -2158,15 +2186,22 @@ formAcesso.addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = formAcesso.email.value.trim().toLowerCase();
   const senha = formAcesso.senha.value.trim();
+  const nome = formAcesso.nome.value.replace(/\s+/g, " ").trim();
+  const papel = formAcesso.papel.value;
+  if (!nome) return avisoAcessos("Escreva o nome da pessoa.");
+  if (!papel) return avisoAcessos("Escolha a função: vendedor, financeiro ou instalador.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return avisoAcessos("Digite um e-mail válido.");
   if (senha.length < 6) return avisoAcessos("A senha precisa ter pelo menos 6 caracteres.");
   const botao = formAcesso.querySelector("button");
   botao.disabled = true;
-  const res = await api("POST", "/usuarios", { email, senha }).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
+  const res = await api("POST", "/usuarios", { email, senha, nome, papel }).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));
   botao.disabled = false;
   if (!res.ok) return avisoAcessos(res.erro || "Não deu certo, tente de novo.");
-  avisoAcessos(res.atualizado ? `Senha de ${email} atualizada.` : `${email} adicionado. Passe o e-mail e a senha para a pessoa.`, true);
+  const semFuncao = res.papel !== papel && papel !== "vendedor"; // servidor antigo: não guardou a função
+  avisoAcessos((res.atualizado ? `Acesso de ${nome} atualizado.` : `Acesso de ${nome} criado. Passe o e-mail e a senha para a pessoa.`) +
+    (semFuncao ? " Atenção: o servidor ainda não guarda a função, então por enquanto esta pessoa entra como vendedor." : ""), !semFuncao);
   formAcesso.reset();
+  mostrarFuncao();
   carregarAcessos();
 });
 
@@ -2350,6 +2385,7 @@ async function sugerirNumero() {
 
 // Primeira vez neste aparelho: manda para o servidor os rascunhos que ficaram guardados aqui
 async function importarRascunhos() {
+  if (papelAtual === "financeiro" || papelAtual === "instalador") return; // não criam documentos
   let chaves = [];
   try { chaves = Object.keys(localStorage).filter((k) => k.startsWith(CHAVE_RASCUNHO)); } catch (e) { return; }
   for (const chave of chaves) {
@@ -2572,11 +2608,14 @@ function guardarInstalacaoLocal(id, instalacao, periodo, montador) {
   if (instalacao || montador) g[id] = { instalacao, periodo, montador }; else delete g[id];
   try { localStorage.setItem(CHAVE_INSTALACAO, JSON.stringify(g)); } catch (e) { /* sem espaço: segue sem guardar */ }
 }
+const instalacoesPorEnviar = new Map(); // guardadas só neste aparelho e que o servidor ainda não tem
 function aplicarInstalacoesLocais(lista) {
   const g = lerInstalacoesLocais();
+  instalacoesPorEnviar.clear();
   lista.forEach((o) => {
     if (!o.instalacao && !o.montador && g[o.id]) {
       o.instalacao = g[o.id].instalacao || ""; o.periodo = g[o.id].periodo || ""; o.montador = g[o.id].montador || "";
+      instalacoesPorEnviar.set(o.id, o);
     }
     if (!o.instalacao) o.periodo = "";
     o.montador = o.montador || "";
@@ -2605,6 +2644,18 @@ async function mudarInstalacao(o, instalacao, periodo, montador = o.montador) {
   return { ok: false, erro: res.erro || "Não deu certo, confira a internet e tente de novo." };
 }
 
+// O servidor foi atualizado: manda as datas que só este aparelho tinha, para o instalador também ver
+let enviandoInstalacoes = false;
+async function enviarInstalacoesLocais() {
+  if (enviandoInstalacoes) return;
+  enviandoInstalacoes = true;
+  for (const o of [...instalacoesPorEnviar.values()]) {
+    const res = await mudarInstalacao(o, o.instalacao, o.periodo);
+    if (!res.ok || res.local) break; // sem internet ou servidor antigo: tenta na próxima vez
+  }
+  enviandoInstalacoes = false;
+}
+
 /* Lista do servidor: serve para "Meus orçamentos", o cadastro de clientes e o painel (js/painel.js) */
 let salvosCarregados = false;
 async function buscarSalvos() {
@@ -2619,6 +2670,7 @@ async function buscarSalvos() {
   aplicarInstalacoesLocais(orcamentosSalvos);
   montarClientes(orcamentosSalvos);
   salvosCarregados = true;
+  enviarInstalacoesLocais();
   return { ok: true };
 }
 // Painel e clientes: busca, redesenha e completa as datas que faltarem
@@ -3546,7 +3598,7 @@ async function gerarDanfe(xmlTexto) {
 (async () => {
   if (!lerAcesso()) return formLogin.usuario.focus();
   const r = await api("GET", "/eu").catch(() => null);
-  if (r && r.ok) return liberar(r.adm, r.usuario);
+  if (r && r.ok) return liberar(r);
   apagarAcesso();
   if (!r) mostrarErroLogin("Sem conexão com o servidor. Confira a internet e tente de novo.");
   else if (r.status === 401) mostrarErroLogin("Entre novamente.");
