@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=43">
+  <link rel="stylesheet" href="css/orcamento.css?v=44">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -224,6 +224,8 @@
         <!-- Aba Instalação: calendário, rotas, montagens sem pedido e relatório (js/painel.js) -->
         <section class="painel__aba" id="painel-instalacao" data-painel-aba="instalacao" role="tabpanel" aria-labelledby="aba-instalacao" hidden>
           <p class="producao__texto instalacao__texto">Toque num dia do calendário para ver as rotas da manhã e da tarde. Em cada pedido, escolha dia, período e montador e toque em Salvar. Montagem sem pedido: só o nome do cliente.</p>
+          <!-- Calendário e o dia escolhido ficam no alto -->
+          <div class="instalacao instalacao--topo" id="topo-instalacao"></div>
           <div class="rota-saida" id="rota-saida"></div>
           <div class="kpis kpis--etapas" id="kpis-instalacao"></div>
           <div class="instalacao" id="agenda-instalacao"></div>
@@ -644,7 +646,7 @@
   <script src="js/amostras-tecidos.js?v=1" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/rota.js?v=1" defer></script>
-  <script src="js/painel.js?v=18" defer></script>
+  <script src="js/painel.js?v=20" defer></script>
   <script src="js/orcamento.js?v=62" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->

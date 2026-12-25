@@ -1034,3 +1034,5 @@ body.com-relatorio { overflow: hidden; }
   .relatorio__filtros, .relatorio__acoes { display: none !important; }
   .relatorio__folha { padding: 0; }
 }
+
+.instalacao--topo { margin-bottom: 16px; }
