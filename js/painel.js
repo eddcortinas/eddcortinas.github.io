@@ -12,7 +12,9 @@
      { titulo?, desenhar(docs, { mes, dono, secao, carregado }), resumo?(docs, { mes, dono }),
        parte?(nome), parteAtual?() }. Aba com partes pode ter um item no menu para cada parte
      (data-tela="nome" data-parte="parte"); o Financeiro tem um item só, que abre a tela principal dele
-     (data-parte="resumo"). Item com data-so-adm só aparece para o administrador.
+     (data-parte="resumo").
+   - Quem não é administrador (vendedor) só tem o Painel Comercial, o Gerador, Orçamentos, Clientes e Recibo,
+     com os documentos dele: tudo que tem data-so-adm some (classe acesso-vendedor no body, css/orcamento.css)
    - Clientes: cadastro tirado dos orçamentos e pedidos salvos
    Os números vêm da mesma lista de "Meus orçamentos" (js/orcamento.js: orcamentosSalvos,
    clientes, mesDe, nomeMes, api...). Este arquivo carrega antes do gerador e só usa essas
@@ -53,7 +55,7 @@
   let mesesPainel = [];    // meses que aparecem na escolha de mês
   let listaMes = "";       // lista do mês aberta: "" (nenhuma), "ped", "orc" ou "conv"
   let nomeUsuario = "";
-  let admPainel = false;   // quem entrou é administrador (itens do menu com data-so-adm)
+  let admPainel = false;   // quem entrou é administrador (vê o que tem data-so-adm)
   let verTabela = false;
   let grafico = null;      // { ano, dados, ate, sel } do último desenho
   let larguraGrafico = 0;
@@ -99,7 +101,8 @@
     else irPara(b.dataset.ir);
   }));
 
-  const ehAba = (nome) => ABAS_FIXAS.includes(nome) || !!(nome && window.painelAbas[nome]);
+  // Vendedor: só a aba Comercial (Produção, Instalação e Financeiro são do administrador)
+  const ehAba = (nome) => (admPainel ? ABAS_FIXAS.includes(nome) || !!(nome && window.painelAbas[nome]) : nome === "comercial");
   function irPara(destino, parte) {
     if (destino === "painel") return mostrarTela("painel", { aba: "comercial" });
     if (ehAba(destino)) {
@@ -156,8 +159,9 @@
   function mostrarUsuario(adm, usuario) {
     nomeUsuario = usuario || "";
     admPainel = !!adm;
+    document.body.classList.toggle("acesso-vendedor", !admPainel);
     document.querySelectorAll(".usuario-nome").forEach((e) => { e.textContent = nomeUsuario; });
-    document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = adm ? "Administrador" : ""; });
+    document.querySelectorAll(".usuario-papel").forEach((e) => { e.textContent = adm ? "Administrador" : "Vendedor"; });
     document.querySelectorAll("[data-iniciais]").forEach((e) => { e.textContent = iniciais(nomeUsuario); });
   }
   const partesDoNome = (u) => String(u || "").split("@")[0].split(/[._\-\s]+/).filter(Boolean);

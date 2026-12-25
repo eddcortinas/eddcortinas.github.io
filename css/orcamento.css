@@ -32,6 +32,11 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* Vendedor (quem não é administrador): some o que é só do administrador */
+.acesso-vendedor [data-so-adm] { display: none !important; }
+.acesso-vendedor .painel__linha { grid-template-columns: minmax(0, 1fr); }
+.acesso-vendedor .item__fim { grid-template-columns: 3fr 1fr; grid-template-areas: "desc unit"; }
+@media (max-width: 760px) { .acesso-vendedor .item__fim { grid-template-columns: 1fr; grid-template-areas: "desc" "unit"; } }
 html { scroll-padding-top: calc(var(--topo-h) + 12px); }
 body {
   margin: 0;
