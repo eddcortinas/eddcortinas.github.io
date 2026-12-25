@@ -2607,11 +2607,14 @@ function guardarInstalacaoLocal(id, instalacao, periodo, montador) {
   if (instalacao || montador) g[id] = { instalacao, periodo, montador }; else delete g[id];
   try { localStorage.setItem(CHAVE_INSTALACAO, JSON.stringify(g)); } catch (e) { /* sem espaço: segue sem guardar */ }
 }
+const instalacoesPorEnviar = new Map(); // guardadas só neste aparelho e que o servidor ainda não tem
 function aplicarInstalacoesLocais(lista) {
   const g = lerInstalacoesLocais();
+  instalacoesPorEnviar.clear();
   lista.forEach((o) => {
     if (!o.instalacao && !o.montador && g[o.id]) {
       o.instalacao = g[o.id].instalacao || ""; o.periodo = g[o.id].periodo || ""; o.montador = g[o.id].montador || "";
+      instalacoesPorEnviar.set(o.id, o);
     }
     if (!o.instalacao) o.periodo = "";
     o.montador = o.montador || "";
@@ -2640,6 +2643,18 @@ async function mudarInstalacao(o, instalacao, periodo, montador = o.montador) {
   return { ok: false, erro: res.erro || "Não deu certo, confira a internet e tente de novo." };
 }
 
+// O servidor foi atualizado: manda as datas que só este aparelho tinha, para o instalador também ver
+let enviandoInstalacoes = false;
+async function enviarInstalacoesLocais() {
+  if (enviandoInstalacoes) return;
+  enviandoInstalacoes = true;
+  for (const o of [...instalacoesPorEnviar.values()]) {
+    const res = await mudarInstalacao(o, o.instalacao, o.periodo);
+    if (!res.ok || res.local) break; // sem internet ou servidor antigo: tenta na próxima vez
+  }
+  enviandoInstalacoes = false;
+}
+
 /* Lista do servidor: serve para "Meus orçamentos", o cadastro de clientes e o painel (js/painel.js) */
 let salvosCarregados = false;
 async function buscarSalvos() {
@@ -2654,6 +2669,7 @@ async function buscarSalvos() {
   aplicarInstalacoesLocais(orcamentosSalvos);
   montarClientes(orcamentosSalvos);
   salvosCarregados = true;
+  enviarInstalacoesLocais();
   return { ok: true };
 }
 // Painel e clientes: busca, redesenha e completa as datas que faltarem
