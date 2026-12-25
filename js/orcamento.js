@@ -2120,7 +2120,7 @@ function botaoLinha(texto, acao) {
   return b;
 }
 const PAPEIS_ACESSO = {
-  vendedor: ["Vendedor", "Vê só os orçamentos, pedidos, clientes e recibos que ele mesmo fez. Não vê custo, margem, Produção, Instalação nem Financeiro."],
+  vendedor: ["Vendedor", "Vê só os orçamentos, pedidos, clientes e recibos que ele mesmo fez, e acompanha os pedidos dele na Produção, sem mexer. Não vê custo, margem, Instalação nem Financeiro."],
   financeiro: ["Financeiro", "Vê o Financeiro completo (contas a pagar e a receber, extrato e relatório) e faz os recibos de todos os pedidos. Não cria nem altera orçamentos."],
   instalador: ["Instalador", "Vê só a agenda de Instalação, com nome, endereço e telefone dos clientes. Não vê valores nem pagamentos."],
 };
