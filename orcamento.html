@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/orcamento.css?v=45">
+  <link rel="stylesheet" href="css/orcamento.css?v=46">
 </head>
 <body class="bloqueado">
   <!-- Ícones do sistema (usados com <use href="#i-...">) -->
@@ -71,7 +71,7 @@
       <button type="button" class="menu__item" data-tela="lista" data-papeis="vendedor" id="abrir-lista" title="Orçamentos"><svg class="ico"><use href="#i-lista"/></svg><span>Orçamentos</span></button>
       <button type="button" class="menu__item" data-tela="clientes" data-papeis="vendedor" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
       <p class="menu__grupo">Operação</p>
-      <button type="button" class="menu__item" data-tela="producao" data-papeis="" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
+      <button type="button" class="menu__item" data-tela="producao" data-papeis="vendedor" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
       <button type="button" class="menu__item" data-tela="instalacao" data-papeis="instalador" title="Instalação"><svg class="ico"><use href="#i-instalacao"/></svg><span>Instalação</span></button>
       <button type="button" class="menu__item" data-tela="recibo" data-papeis="vendedor financeiro" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
       <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js). Um item só, que abre a
@@ -112,11 +112,11 @@
           </div>
           <div class="painel__controles">
             <!-- Abas: qualquer outra (ex.: Financeiro) entra com um botão data-aba e uma section data-painel-aba -->
-            <div class="abas" data-papeis="" role="tablist" aria-label="Partes do painel">
+            <div class="abas" data-papeis="vendedor" role="tablist" aria-label="Partes do painel">
               <button type="button" class="aba" role="tab" id="aba-comercial" aria-controls="painel-comercial" aria-selected="true" data-aba="comercial">Comercial</button>
               <button type="button" class="aba" role="tab" id="aba-producao" aria-controls="painel-producao" aria-selected="false" data-aba="producao">Produção</button>
-              <button type="button" class="aba" role="tab" id="aba-instalacao" aria-controls="painel-instalacao" aria-selected="false" data-aba="instalacao">Instalação</button>
-              <button type="button" class="aba" role="tab" id="aba-financeiro" aria-controls="painel-financeiro" aria-selected="false" data-aba="financeiro" hidden>Financeiro</button>
+              <button type="button" class="aba" role="tab" id="aba-instalacao" data-papeis="" aria-controls="painel-instalacao" aria-selected="false" data-aba="instalacao">Instalação</button>
+              <button type="button" class="aba" role="tab" id="aba-financeiro" data-papeis="" aria-controls="painel-financeiro" aria-selected="false" data-aba="financeiro" hidden>Financeiro</button>
             </div>
             <div class="painel__filtros">
               <label class="painel__filtro" id="campo-painel-mes"><span>Mês</span><select id="painel-mes"></select></label>
@@ -201,7 +201,7 @@
               </div>
               <ul class="docs" id="ultimos"></ul>
             </section>
-            <section class="cartao cartao--agora" data-papeis="" aria-labelledby="agora-titulo">
+            <section class="cartao cartao--agora" data-papeis="vendedor" aria-labelledby="agora-titulo">
               <div class="cartao__topo">
                 <h2 id="agora-titulo">Produção agora</h2>
                 <button type="button" class="link-botao" data-ir="producao">Abrir</button>
@@ -218,7 +218,8 @@
             <div class="quadro" id="quadro-producao"></div>
             <section class="cartao producao__geral" id="producao-geral" aria-label="Visão geral por mês" hidden></section>
           </div>
-          <p class="dica">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho. Ao passar para "Pronto", a data de hoje entra sozinha em "Ficou pronto em" (dá para trocar). A agenda das instalações fica na aba Instalação. No celular, toque na etapa e no pedido para abrir.</p>
+          <p class="dica so-vendedor">Aqui você acompanha os seus pedidos: em que etapa cada um está, quando fica pronto e o dia da instalação. Os atrasados ficam em vermelho.</p>
+          <p class="dica" data-papeis="">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho. Ao passar para "Pronto", a data de hoje entra sozinha em "Ficou pronto em" (dá para trocar). A agenda das instalações fica na aba Instalação. No celular, toque na etapa e no pedido para abrir.</p>
         </section>
 
         <!-- Aba Instalação: calendário, rotas, montagens sem pedido e relatório (js/painel.js) -->
@@ -727,8 +728,8 @@
   <script src="js/amostras-tecidos.js?v=1" defer></script>
   <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
   <script src="js/rota.js?v=1" defer></script>
-  <script src="js/painel.js?v=20" defer></script>
-  <script src="js/orcamento.js?v=65" defer></script>
+  <script src="js/painel.js?v=21" defer></script>
+  <script src="js/orcamento.js?v=66" defer></script>
   <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
   <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
   <script src="js/prod-relatorio.js?v=1" defer></script>

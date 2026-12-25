@@ -58,12 +58,14 @@
   let papelPainel = "vendedor"; // função de quem entrou: "admin", "vendedor", "financeiro" ou "instalador"
   // Telas e abas de cada função (a primeira aba é a que abre). O administrador abre tudo
   const PERMITE = {
-    vendedor: { telas: ["painel", "orcamento", "lista", "clientes", "recibo"], abas: ["comercial"] },
+    vendedor: { telas: ["painel", "orcamento", "lista", "clientes", "recibo"], abas: ["comercial", "producao"] },
     financeiro: { telas: ["painel", "recibo"], abas: ["financeiro"] },
     instalador: { telas: ["painel"], abas: ["instalacao"] },
   };
   const NOME_PAPEL = { admin: "Administrador", vendedor: "Vendedor", financeiro: "Financeiro", instalador: "Instalador" };
   const abaInicial = () => (PERMITE[papelPainel] ? PERMITE[papelPainel].abas[0] : "comercial");
+  // Vendedor acompanha a Produção dos pedidos dele, mas não muda etapa nem datas por lá
+  const soAcompanha = () => papelPainel === "vendedor";
   // Instalador não vê valores nem pagamentos (o servidor também não manda)
   const verValores = () => papelPainel !== "instalador";
   let verTabela = false;
@@ -1054,7 +1056,7 @@
       avisoTela(res.ok ? `Nº ${o.numero}: status "${nomeStatus(sel.value)}".${extra}` : res.erro || "Não deu certo, tente de novo.", res.ok);
       desenharPainel();
     });
-    acoes.append(sel, botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
+    acoes.append(soAcompanha() ? "" : sel, botao("Abrir", "btn btn--linha", () => abrirSalvo(o.id, o.total)));
     li.append(topo, cliente, info);
     if (deOutroMes) {
       const antigo = document.createElement("span");
@@ -1062,10 +1064,25 @@
       antigo.textContent = `Pedido de ${minuscula(rotuloMes(mesDe(o)))}, ainda não entregue`;
       li.appendChild(antigo);
     }
-    if (comPrazo) li.appendChild(campoPronto(o, li));
-    if (o.status === "Pronto") li.appendChild(campoInstalacao(o));
+    if (soAcompanha()) {
+      if (comPrazo) li.appendChild(prazosParaVer(o, li));
+    } else {
+      if (comPrazo) li.appendChild(campoPronto(o, li));
+      if (o.status === "Pronto") li.appendChild(campoInstalacao(o));
+    }
     li.appendChild(acoes);
     return li;
+  }
+  // Só para acompanhar (vendedor): quando fica pronto e o dia da instalação, sem os campos
+  function prazosParaVer(o, li) {
+    const caixa = document.createElement("div");
+    caixa.className = "ficha__prazo";
+    const linha = (t) => caixa.appendChild(Object.assign(document.createElement("span"), { className: `prazo ${t.classe}`, textContent: t.texto }));
+    const pronto = textoPronto(o);
+    linha(pronto);
+    li.classList.toggle("ficha--atrasada", pronto.classe === "prazo--atrasado");
+    if (o.instalacao || o.status === "Pronto") linha(textoInstalacao(o));
+    return caixa;
   }
   // "Fica pronto em": aviso colorido (atrasado, hoje, perto) e o campo de data, que salva na hora
   function campoPronto(o, li) {
