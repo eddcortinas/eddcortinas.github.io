@@ -32,6 +32,14 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* Função do acesso (classe acesso-... no body): some o que não é da função. data-papeis diz quem vê,
+   além do administrador; vazio = só o administrador */
+.acesso-vendedor [data-papeis]:not([data-papeis~="vendedor"]),
+.acesso-financeiro [data-papeis]:not([data-papeis~="financeiro"]),
+.acesso-instalador [data-papeis]:not([data-papeis~="instalador"]) { display: none !important; }
+.acesso-vendedor .painel__linha { grid-template-columns: minmax(0, 1fr); }
+.acesso-vendedor .item__fim { grid-template-columns: 3fr 1fr; grid-template-areas: "desc unit"; }
+@media (max-width: 760px) { .acesso-vendedor .item__fim { grid-template-columns: 1fr; grid-template-areas: "desc" "unit"; } }
 html { scroll-padding-top: calc(var(--topo-h) + 12px); }
 body {
   margin: 0;
@@ -504,8 +512,12 @@ body.bloqueado .app { display: none; }
 .acessos__topo { display: flex; align-items: center; justify-content: space-between; }
 .acessos__topo h2 { font-size: 1.3rem; color: var(--azul); }
 .acessos__fechar { border: 0; background: none; font-size: 1.1rem; cursor: pointer; color: var(--suave); }
-.acessos__novo { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 10px; align-items: end; margin: 14px 0 6px; }
+.acessos__novo { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; align-items: end; margin: 14px 0 6px; }
 .acessos__novo label { margin: 0; }
+.acessos__funcao { grid-column: 1 / -1; margin: 0; }
+.acessos__novo .btn { justify-self: start; }
+.acessos__lista .email small { display: block; font-weight: 400; color: var(--suave); }
+.acessos__lista select { width: auto; padding: 6px 28px 6px 10px; font-size: .82rem; }
 .acessos__lista { list-style: none; margin: 12px 0 0; padding: 0; }
 .acessos__lista li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--borda); flex-wrap: wrap; }
 .acessos__lista .email { flex: 1; font-weight: 600; word-break: break-all; }

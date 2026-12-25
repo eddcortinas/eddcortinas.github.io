@@ -1,6 +1,7 @@
 /* EDD Cortinas — acessos do gerador de orçamento (Cloudflare Worker)
    - "edduardo" é o administrador (senha conferida aqui, no servidor)
    - O administrador adiciona, bloqueia e remove e-mails; ninguém se cadastra sozinho
+   - Cada pessoa tem uma função: vendedor, financeiro ou instalador (ver PAPEIS)
    - Lista guardada no KV ligado como USUARIOS */
 
 const ADMIN = {
@@ -13,6 +14,20 @@ const CHAVE = "__COPIAR_DO_WORKER_ATUAL__";
 const ITERACOES = 10000;
 const VALIDADE_DIAS = 30;
 const ORIGENS = ["https://eddcortinas.com.br", "https://www.eddcortinas.com.br", "https://eddcortinas.github.io", "http://localhost:5173"];
+
+/* Função de cada acesso (o administrador vê e faz tudo):
+   - vendedor: só os orçamentos e pedidos que ele mesmo fez
+   - financeiro: contas a pagar e a receber, e todos os documentos para dar baixa. Neles só muda os recibos
+   - instalador: agenda de instalação e montagens sem pedido. Dos pedidos recebe só nome, contato e endereço,
+     sem valores, itens nem recibos, e só pode marcar como Instalado
+   Acesso antigo, criado antes de existir a função, vale como vendedor. */
+const PAPEIS = ["vendedor", "financeiro", "instalador"];
+const papelValido = (p) => (PAPEIS.includes(p) ? p : "vendedor");
+const nomeValido = (n) => String(n || "").replace(/\s+/g, " ").trim().slice(0, 60);
+const CAMPOS_INSTALADOR = ["tipo", "numero", "data", "cliente", "telefone", "endereco", "bairro", "cidade", "cep", "previsao"];
+// Pedidos que entram na agenda de instalação
+const paraInstalar = (m) => !m.x && ["Aprovado", "Em produção", "Pronto", "Instalado"].concat(m.t === "Pedido" ? ["Orçamento"] : []).includes(m.s || "Orçamento");
+const SEM_PERMISSAO = [403, { erro: "Seu acesso não permite fazer isso." }];
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -68,7 +83,7 @@ async function lerAcesso(req, env) {
   if (d.adm) return d;
   // Usuário comum: confere na hora se continua liberado (bloqueio vale na hora)
   const reg = await env.USUARIOS.get(`u:${d.u}`, "json");
-  return reg && reg.ativo ? d : null;
+  return reg && reg.ativo ? { ...d, papel: papelValido(reg.papel), nome: reg.nome || "" } : null;
 }
 
 const emailValido = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -133,22 +148,24 @@ async function tratar(req, env) {
     if (!usuario || !senha) return [400, { erro: "Informe login e senha." }];
     if (usuario === ADMIN.usuario) {
       if (!iguais(await codigoSenha(senha, ADMIN.salt), ADMIN.hash)) return [401, { erro: "Login ou senha incorretos." }];
-      return [200, { acesso: await criarAcesso(usuario, true), usuario, adm: true }];
+      return [200, { acesso: await criarAcesso(usuario, true), usuario, adm: true, papel: "admin", nome: "" }];
     }
     const reg = await env.USUARIOS.get(`u:${usuario}`, "json");
     if (!reg || !iguais(await codigoSenha(senha, reg.salt), reg.hash)) return [401, { erro: "Login ou senha incorretos." }];
     if (!reg.ativo) return [403, { erro: "Seu acesso está bloqueado. Fale com o administrador." }];
-    return [200, { acesso: await criarAcesso(usuario, false), usuario, adm: false }];
+    return [200, { acesso: await criarAcesso(usuario, false), usuario, adm: false, papel: papelValido(reg.papel), nome: reg.nome || "" }];
   }
 
   const quem = await lerAcesso(req, env);
   if (!quem) return [401, { erro: "Entre novamente." }];
-  if (rota === "GET /eu") return [200, { usuario: quem.u, adm: !!quem.adm }];
+  if (rota === "GET /eu") return [200, { usuario: quem.u, adm: !!quem.adm, papel: quem.adm ? "admin" : quem.papel, nome: quem.nome || "" }];
 
   /* ---------- Orçamentos e pedidos salvos ----------
-     Cada um vê os seus; o administrador vê todos. Chave "o:<id>".
+     O vendedor vê os seus; o administrador e o financeiro veem todos; o instalador, os da agenda. Chave "o:<id>".
      O resumo (nº, cliente, total, status...) vai nos metadados, para a lista não precisar abrir um por um. */
-  const podeVer = (m) => quem.adm || m.d === quem.u;
+  const papel = quem.adm ? "admin" : quem.papel;
+  const instalador = papel === "instalador", financeiro = papel === "financeiro";
+  const podeVer = (m) => quem.adm || financeiro || (instalador ? paraInstalar(m) : m.d === quem.u);
 
   if (rota === "GET /orcamentos") {
     const itens = [];
@@ -157,7 +174,7 @@ async function tratar(req, env) {
       const pag = await env.USUARIOS.list({ prefix: "o:", cursor });
       for (const k of pag.keys) {
         const m = k.metadata || {};
-        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", montador: m.im || "", origem: m.oc || "", convertido: m.cv || "", arquivado: !!m.x });
+        if (podeVer(m)) itens.push({ id: k.name.slice(2), numero: m.n, tipo: m.t, cliente: m.c, bairro: m.b, total: instalador ? 0 : m.v, status: m.s, dono: m.d, atualizado: m.a, data: m.dt || "", pronto: m.pr || "", instalacao: m.in || "", periodo: m.ip || "", montador: m.im || "", origem: m.oc || "", convertido: m.cv || "", arquivado: !!m.x });
       }
       cursor = pag.list_complete ? null : pag.cursor;
     } while (cursor);
@@ -175,10 +192,28 @@ async function tratar(req, env) {
     const id = url.pathname.split("/")[2];
     const { value, metadata } = await env.USUARIOS.getWithMetadata(`o:${id}`, "json");
     if (!value || !podeVer(metadata || {})) return [404, { erro: "Orçamento não encontrado." }];
+    if (instalador) {
+      const c = value.campos || {};
+      const campos = Object.fromEntries(CAMPOS_INSTALADOR.filter((k) => c[k]).map((k) => [k, c[k]]));
+      return [200, { id, status: metadata.s, dono: metadata.d, arquivado: !!metadata.x, dados: { campos, itens: [] } }];
+    }
     return [200, { id, status: metadata.s, dono: metadata.d, arquivado: !!metadata.x, dados: value }];
   }
 
   if (rota === "POST /orcamentos") {
+    if (instalador) return SEM_PERMISSAO;
+    if (financeiro) {
+      // Financeiro: só guarda os recibos num documento que já existe; o resto fica como estava
+      const id = String(dados.id || "");
+      const novos = dados.dados && dados.dados.campos ? dados.dados.campos.recibos : undefined;
+      if (!id || typeof novos !== "string" || novos.length > 100000) return SEM_PERMISSAO;
+      const { value, metadata } = await env.USUARIOS.getWithMetadata(`o:${id}`, "json");
+      if (!value || !metadata) return [404, { erro: "Orçamento não encontrado." }];
+      value.campos = { ...(value.campos || {}), recibos: novos };
+      metadata.a = new Date().toISOString();
+      await env.USUARIOS.put(`o:${id}`, JSON.stringify(value), { metadata });
+      return [200, { id, numero: metadata.n, status: metadata.s }];
+    }
     const r = dados.resumo || {};
     if (!dados.dados || typeof dados.dados !== "object") return [400, { erro: "Nada para salvar." }];
     if (JSON.stringify(dados.dados).length > 200000) return [400, { erro: "Orçamento grande demais." }];
@@ -225,6 +260,8 @@ async function tratar(req, env) {
   }
 
   if (rota === "POST /orcamentos/status" || rota === "POST /orcamentos/arquivar") {
+    // Instalador só marca como entregue; financeiro não mexe na etapa
+    if (financeiro || (instalador && !(rota.endsWith("/status") && dados.status === "Instalado"))) return SEM_PERMISSAO;
     const id = String(dados.id || "");
     const { value, metadata } = await env.USUARIOS.getWithMetadata(`o:${id}`);
     if (!value || !metadata || !podeVer(metadata)) return [404, { erro: "Orçamento não encontrado." }];
@@ -242,6 +279,7 @@ async function tratar(req, env) {
 
   // Data em que o pedido fica pronto (tela Produção). Não mexe em "atualizado".
   if (rota === "POST /orcamentos/pronto") {
+    if (financeiro || instalador) return SEM_PERMISSAO;
     const id = String(dados.id || "");
     const pronto = String(dados.pronto || "");
     if (pronto && !/^\d{4}-\d{2}-\d{2}$/.test(pronto)) return [400, { erro: "Data inválida." }];
@@ -254,6 +292,7 @@ async function tratar(req, env) {
 
   // Instalação agendada (aba Instalação da Produção): dia, período (manha ou tarde) e montador. Não mexe em "atualizado".
   if (rota === "POST /orcamentos/instalacao") {
+    if (financeiro) return SEM_PERMISSAO;
     const id = String(dados.id || "");
     const instalacao = String(dados.instalacao || "");
     if (instalacao && !/^\d{4}-\d{2}-\d{2}$/.test(instalacao)) return [400, { erro: "Data inválida." }];
@@ -268,6 +307,7 @@ async function tratar(req, env) {
   }
 
   // Montagens sem pedido (aba Instalação da Produção): uma lista da equipe, na chave "mont:lista"
+  if (url.pathname === "/montagens" && !quem.adm && !instalador) return SEM_PERMISSAO;
   if (rota === "GET /montagens") {
     const l = await env.USUARIOS.get("mont:lista", "json");
     return [200, { montagens: Array.isArray(l) ? l : [] }];
@@ -292,8 +332,8 @@ async function tratar(req, env) {
     return [200, { ok: true }];
   }
 
-  // Daqui para baixo, só o administrador
-  if (!quem.adm) return [403, { erro: "Só o administrador pode fazer isso." }];
+  // Daqui para baixo, só o administrador (e o financeiro, nas contas)
+  if (!quem.adm && !(financeiro && url.pathname === "/financeiro")) return [403, { erro: "Só o administrador pode fazer isso." }];
 
   /* ---------- Financeiro: contas a pagar e a receber ----------
      Uma lista só, na chave "fin:contas": { contas: [...], versao }. O gerador manda só o que mudou
@@ -373,7 +413,7 @@ async function tratar(req, env) {
     const usuarios = [];
     for (const k of lista.keys) {
       const r = await env.USUARIOS.get(k.name, "json");
-      if (r) usuarios.push({ email: k.name.slice(2), ativo: r.ativo, criado: r.criado });
+      if (r) usuarios.push({ email: k.name.slice(2), ativo: r.ativo, criado: r.criado, nome: r.nome || "", papel: papelValido(r.papel) });
     }
     usuarios.sort((a, b) => a.email.localeCompare(b.email));
     return [200, { usuarios }];
@@ -387,8 +427,19 @@ async function tratar(req, env) {
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
     await env.USUARIOS.put(`u:${email}`, JSON.stringify({
       salt, hash: await codigoSenha(senha, salt), ativo: true, criado: antigo ? antigo.criado : new Date().toISOString(),
+      nome: nomeValido(dados.nome) || (antigo && antigo.nome) || "", papel: papelValido(dados.papel || (antigo && antigo.papel)),
     }));
-    return [200, { ok: true, atualizado: !!antigo }];
+    return [200, { ok: true, atualizado: !!antigo, papel: papelValido(dados.papel || (antigo && antigo.papel)) }];
+  }
+  // Troca a função de quem já tem acesso, sem mexer na senha
+  if (rota === "POST /usuarios/papel") {
+    const email = String(dados.email || "").trim().toLowerCase();
+    if (!PAPEIS.includes(dados.papel)) return [400, { erro: "Função inválida." }];
+    const r = await env.USUARIOS.get(`u:${email}`, "json");
+    if (!r) return [404, { erro: "E-mail não encontrado." }];
+    r.papel = dados.papel;
+    await env.USUARIOS.put(`u:${email}`, JSON.stringify(r));
+    return [200, { ok: true, papel: r.papel }];
   }
   if (rota === "POST /usuarios/status") {
     const email = String(dados.email || "").trim().toLowerCase();
