@@ -846,6 +846,7 @@ function atualizar() {
   atualizarMargem(t);
   atualizarDatas(t);
   atualizarRecibo(t);
+  if (typeof desenharNotas === "function") desenharNotas();
   // Forma de pagamento: texto calculado pelo total, até você editar à mão
   if (form.pagamentoAuto.value === "1") form.pagamento.value = textoPagamentoPadrao(t.total);
   // Texto editado à mão com valores em R$ que não batem com o total de agora: avisa
@@ -3086,6 +3087,511 @@ async function iniciar() {
   // Primeiro sobem os rascunhos antigos (a numeração acompanha), depois vem a sugestão do próximo nº.
   // Link #doc= (do EddFinança): o documento abre depois disso, para a sugestão não mexer nele
   importarRascunhos().then(sugerirNumero).then(abrirDocDoLink).then(carregarClientes);
+}
+
+/* ---------- Nota fiscal (NF-e) ----------
+   "Emitir nota" abre a prévia com o cliente e os itens do documento. Cada item vem com o perfil
+   fiscal do grupo dele (Cadastro fiscal: NCM e CFOP), e tudo dá para corrigir ali.
+   "Enviar para a Sefaz" manda para o servidor da nota (_worker/nfe.js), que assina com o
+   certificado da empresa e manda para a Sefaz. A nota autorizada fica guardada no documento
+   (campo oculto "notasFiscais", com o XML), e dela saem a DANFE (PDF) e o XML. */
+const CHAVE_FISCAL = "edd-cadastro-fiscal";
+const CHAVE_NFE_SERVIDOR = "edd-nfe-servidor";
+const CHAVE_NFE_SENHA = "edd-nfe-senha";
+// Sugestões para conferir com o contador
+const PERFIS_FISCAIS_PADRAO = [
+  { nome: "Cortina", grupo: "Cortinas", ncm: "63039200", cfop: "5102", cfopFora: "6102", csosn: "102" },
+  { nome: "Persiana", grupo: "Persianas", ncm: "39253000", cfop: "5102", cfopFora: "6102", csosn: "102" },
+  { nome: "Toldo", grupo: "Toldos", ncm: "63061200", cfop: "5102", cfopFora: "6102", csosn: "102" },
+];
+const GRUPOS_FISCAIS = ["Cortinas", "Persianas", "Toldos", "Outros (valor fixo)"];
+const soDigitosNf = (t) => String(t || "").replace(/\D/g, "");
+const escHtml = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function lerPerfisFiscais() {
+  try {
+    const l = JSON.parse(localStorage.getItem(CHAVE_FISCAL));
+    if (Array.isArray(l) && l.length) return l;
+  } catch (e) {}
+  return PERFIS_FISCAIS_PADRAO.map((p) => ({ ...p }));
+}
+function perfilDoGrupo(perfis, grupo) {
+  return perfis.findIndex((p) => p.grupo === grupo);
+}
+
+/* Cadastro fiscal */
+const painelFiscal = document.querySelector("#painel-fiscal");
+const fiscalLista = document.querySelector("#fiscal-lista");
+const fiscalMsg = document.querySelector("#fiscal-msg");
+function linhaPerfil(p) {
+  const el = document.createElement("div");
+  el.className = "fiscal__perfil";
+  el.innerHTML = `
+    <label>Perfil<input data-f="nome" value="${escHtml(p.nome)}" placeholder="Ex.: Cortina"></label>
+    <label>NCM<input data-f="ncm" value="${escHtml(p.ncm)}" inputmode="numeric" maxlength="10" placeholder="8 números"></label>
+    <label>CFOP no Ceará<input data-f="cfop" value="${escHtml(p.cfop)}" inputmode="numeric" maxlength="4"></label>
+    <label>CFOP fora do CE<input data-f="cfopFora" value="${escHtml(p.cfopFora)}" inputmode="numeric" maxlength="4"></label>
+    <label>CSOSN<input data-f="csosn" value="${escHtml(p.csosn || "102")}" inputmode="numeric" maxlength="3"></label>
+    <label>Padrão para<select data-f="grupo"><option value="">Nenhum grupo</option>${GRUPOS_FISCAIS.map((g) => `<option${g === p.grupo ? " selected" : ""}>${g}</option>`).join("")}</select></label>
+    <button type="button" class="btn btn--linha fiscal__remover" aria-label="Remover perfil">Remover</button>`;
+  el.querySelector(".fiscal__remover").addEventListener("click", () => el.remove());
+  return el;
+}
+document.querySelector("#abrir-fiscal").addEventListener("click", () => {
+  fiscalLista.replaceChildren(...lerPerfisFiscais().map(linhaPerfil));
+  fiscalMsg.hidden = true;
+  painelFiscal.showModal();
+});
+document.querySelector("#fechar-fiscal").addEventListener("click", () => painelFiscal.close());
+document.querySelector("#fiscal-novo").addEventListener("click", () => {
+  fiscalLista.append(linhaPerfil({ nome: "", ncm: "", cfop: "5102", cfopFora: "6102", csosn: "102", grupo: "" }));
+});
+document.querySelector("#fiscal-salvar").addEventListener("click", () => {
+  const perfis = [...fiscalLista.querySelectorAll(".fiscal__perfil")].map((el) => {
+    const p = {};
+    el.querySelectorAll("[data-f]").forEach((c) => { p[c.dataset.f] = c.value.trim(); });
+    p.ncm = soDigitosNf(p.ncm); p.cfop = soDigitosNf(p.cfop); p.cfopFora = soDigitosNf(p.cfopFora); p.csosn = soDigitosNf(p.csosn);
+    return p;
+  }).filter((p) => p.nome || p.ncm);
+  const erros = [];
+  perfis.forEach((p) => {
+    if (!p.nome) erros.push("Todo perfil precisa de nome.");
+    if (p.ncm.length !== 8) erros.push(`${p.nome || "Perfil"}: o NCM tem 8 números.`);
+    if (!/^5\d{3}$/.test(p.cfop)) erros.push(`${p.nome || "Perfil"}: o CFOP no Ceará começa com 5.`);
+    if (p.cfopFora && !/^6\d{3}$/.test(p.cfopFora)) erros.push(`${p.nome || "Perfil"}: o CFOP fora do Ceará começa com 6.`);
+  });
+  const grupos = perfis.map((p) => p.grupo).filter(Boolean);
+  if (new Set(grupos).size !== grupos.length) erros.push("Cada grupo pode ser padrão de um perfil só.");
+  if (!perfis.length) erros.push("Deixe pelo menos um perfil.");
+  if (erros.length) { fiscalMsg.textContent = [...new Set(erros)].join(" "); fiscalMsg.style.color = ""; fiscalMsg.hidden = false; return; }
+  try { localStorage.setItem(CHAVE_FISCAL, JSON.stringify(perfis)); } catch (e) {}
+  fiscalMsg.textContent = "Cadastro fiscal salvo neste aparelho.";
+  fiscalMsg.style.color = "#1f6b33";
+  fiscalMsg.hidden = false;
+});
+
+/* Prévia */
+const painelNota = document.querySelector("#painel-nota");
+const nfMsg = document.querySelector("#nf-msg");
+const nfItens = document.querySelector("#nf-itens");
+const nf = (id) => document.querySelector(`#nf-${id}`);
+function msgNota(texto, ok) {
+  nfMsg.textContent = texto;
+  nfMsg.style.color = ok ? "#1f6b33" : "";
+  nfMsg.hidden = !texto;
+}
+// "Rua 906, 35 - Conjunto Ceará II" -> rua, número e complemento (como o servidor da nota faz)
+function separarEnderecoNota(endereco) {
+  const e = String(endereco || "").trim();
+  const i = e.indexOf(",");
+  if (i > 0) {
+    const resto = e.slice(i + 1).trim();
+    const m = resto.match(/^(?:n[º°o.]?\s*)?(\d+[a-zA-Z]?|s\/?n)\b\s*[,-]?\s*(.*)$/i);
+    if (m) return { rua: e.slice(0, i).trim(), numero: m[1].toUpperCase(), compl: m[2].trim() };
+    return { rua: e.slice(0, i).trim(), numero: "", compl: resto };
+  }
+  const m = e.match(/^(.*?)\s+n[º°o.]\s*(\d+[a-zA-Z]?)\s*(.*)$/i);
+  if (m) return { rua: m[1].trim(), numero: m[2], compl: m[3].trim() };
+  return { rua: e, numero: "", compl: "" };
+}
+function descricaoNota({ dados, r }) {
+  const m = MODELOS[dados.modelo];
+  const titulo = m.fixo && dados.descricao ? dados.descricao : m.nome;
+  const bando = bandoDe(m, dados);
+  return [titulo, textoTecido(m, dados), m.guia && dados.guia && "com guia", bando && `com ${bando.texto}`, !m.fixo && dados.descricao, r.medida]
+    .filter(Boolean).join(" - ").slice(0, 120);
+}
+function opcoesPerfil(perfis, escolhido) {
+  return perfis.map((p, i) => `<option value="${i}"${i === escolhido ? " selected" : ""}>${escHtml(p.nome)}</option>`).join("") +
+    `<option value="-1"${escolhido < 0 ? " selected" : ""}>Outro (digitar)</option>`;
+}
+function abrirNota() {
+  const t = totais();
+  const itens = t.itens.filter((i) => MODELOS[i.dados.modelo] && i.totalAjustado > 0);
+  if (!itens.length) return aviso("Coloque pelo menos um item com valor antes de emitir a nota.", "");
+  const perfis = lerPerfisFiscais();
+  const end = separarEnderecoNota(form.endereco.value);
+  nf("nome").value = form.cliente.value.trim();
+  nf("doc").value = form.documento.value.trim();
+  nf("rua").value = end.rua;
+  nf("numero").value = end.numero;
+  nf("compl").value = end.compl;
+  nf("bairro").value = form.bairro.value.trim();
+  nf("cidade").value = form.cidade.value.trim() || "Fortaleza";
+  nf("cep").value = form.cep.value.trim();
+  if (PAGAMENTOS_NOTA.includes(form.reciboForma.value)) nf("pagamento").value = form.reciboForma.value;
+  nfItens.replaceChildren(...itens.map((i) => {
+    const m = MODELOS[i.dados.modelo];
+    const idx = perfilDoGrupo(perfis, m.grupo);
+    const p = perfis[idx] || {};
+    const el = document.createElement("div");
+    el.className = "nota__item";
+    el.innerHTML = `
+      <label class="nota__desc">Descrição<input data-n="descricao" value="${escHtml(descricaoNota(i))}" maxlength="120"></label>
+      <p class="nota__qv"><span>${i.r.qtd || 1} un.</span><strong>${reais.format(i.totalAjustado)}</strong></p>
+      <label>Perfil<select data-n="perfil">${opcoesPerfil(perfis, idx)}</select></label>
+      <label>NCM<input data-n="ncm" value="${escHtml(p.ncm || "")}" inputmode="numeric" maxlength="10"></label>
+      <label>CFOP<input data-n="cfop" value="${escHtml(p.cfop || "")}" inputmode="numeric" maxlength="4"></label>`;
+    el.dataset.qtd = String(i.r.qtd || 1);
+    el.dataset.valor = String(Math.round(i.totalAjustado * 100) / 100);
+    el.dataset.csosn = p.csosn || "102";
+    el.querySelector('[data-n="perfil"]').addEventListener("change", (ev) => {
+      const q = perfis[Number(ev.target.value)];
+      if (!q) return el.querySelector('[data-n="ncm"]').focus();
+      el.querySelector('[data-n="ncm"]').value = q.ncm;
+      el.querySelector('[data-n="cfop"]').value = q.cfop;
+      el.dataset.csosn = q.csosn || "102";
+    });
+    return el;
+  }));
+  const produtos = itens.reduce((s, i) => s + i.totalAjustado, 0);
+  nf("produtos").textContent = reais.format(produtos);
+  nf("ajustes").textContent = `+ ${reais.format(t.frete)} / - ${reais.format(t.desconto)}`;
+  nf("total").textContent = reais.format(Math.max(0, produtos + t.frete - t.desconto));
+  painelNota.dataset.frete = String(t.frete);
+  painelNota.dataset.desconto = String(t.desconto);
+  try {
+    nf("servidor").value = localStorage.getItem(CHAVE_NFE_SERVIDOR) || "";
+    nf("senha").value = localStorage.getItem(CHAVE_NFE_SENHA) || "";
+  } catch (e) {}
+  document.querySelector(".nota__config").open = !nf("servidor").value || !nf("senha").value;
+  msgNota("");
+  nf("enviar").disabled = false;
+  painelNota.showModal();
+}
+const PAGAMENTOS_NOTA = ["Pix", "Dinheiro", "Cartão de crédito", "Cartão de débito", "Transferência", "Boleto"];
+document.querySelector("#abrir-nota").addEventListener("click", abrirNota);
+document.querySelector("#fechar-nota").addEventListener("click", () => painelNota.close());
+
+function servidorNota() {
+  const url = nf("servidor").value.trim().replace(/\/+$/, "");
+  const senha = nf("senha").value;
+  try { localStorage.setItem(CHAVE_NFE_SERVIDOR, url); localStorage.setItem(CHAVE_NFE_SENHA, senha); } catch (e) {}
+  return { url, senha };
+}
+async function chamarServidorNota(metodo, rota, corpo) {
+  const { url, senha } = servidorNota();
+  if (!/^(https:\/\/|http:\/\/localhost[:/])/.test(url)) throw new Error("Escreva o endereço do servidor da nota (começa com https://).");
+  const r = await fetch(url + rota, {
+    method: metodo,
+    headers: { "Content-Type": "application/json", "X-Senha-Nfe": senha },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  }).catch(() => { throw new Error("Sem conexão com o servidor da nota."); });
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dados.erro || `O servidor da nota respondeu ${r.status}.`);
+  return dados;
+}
+nf("testar").addEventListener("click", async (e) => {
+  const botao = e.currentTarget;
+  botao.disabled = true;
+  try {
+    const c = await chamarServidorNota("GET", "/config");
+    const falta = [!c.certificado && "certificado", !c.conexao && "conexão com a Sefaz (mTLS)", !c.ie && "inscrição estadual", !c.numeracao && "numeração (KV)"].filter(Boolean);
+    if (falta.length) msgNota(`Servidor respondeu, mas falta configurar: ${falta.join(", ")}.`);
+    else {
+      const s = await chamarServidorNota("GET", "/status");
+      msgNota(`Sefaz (${s.ambiente === 1 ? "produção" : "teste"}): ${s.cStat} - ${s.motivo}`, s.cStat === "107");
+    }
+  } catch (err) { msgNota(err.message); }
+  botao.disabled = false;
+});
+
+function pedidoDaNota() {
+  return {
+    numeroPedido: form.numero.value.trim() ? `${form.tipo.value} ${form.numero.value.trim()}` : "",
+    pagamento: nf("pagamento").value,
+    frete: Number(painelNota.dataset.frete) || 0,
+    desconto: Number(painelNota.dataset.desconto) || 0,
+    cliente: {
+      nome: nf("nome").value.trim(), documento: nf("doc").value, email: nf("email").value.trim(),
+      endereco: nf("rua").value.trim(), numero: nf("numero").value.trim() || "S/N", complemento: nf("compl").value.trim(),
+      bairro: nf("bairro").value.trim(), cidade: nf("cidade").value.trim(), cep: nf("cep").value,
+      telefone: form.telefone.value, ie: nf("ie").value,
+    },
+    itens: [...nfItens.querySelectorAll(".nota__item")].map((el, i) => ({
+      codigo: String(i + 1),
+      descricao: el.querySelector('[data-n="descricao"]').value.trim(),
+      qtd: Number(el.dataset.qtd) || 1,
+      valor: Number(el.dataset.valor) || 0,
+      ncm: el.querySelector('[data-n="ncm"]').value,
+      cfop: el.querySelector('[data-n="cfop"]').value,
+      csosn: el.dataset.csosn,
+    })),
+  };
+}
+nf("enviar").addEventListener("click", async (e) => {
+  const botao = e.currentTarget;
+  const pedido = pedidoDaNota();
+  const erros = [];
+  const doc = soDigitosNf(pedido.cliente.documento);
+  if (doc.length !== 11 && doc.length !== 14) erros.push("CPF (11 números) ou CNPJ (14) do cliente.");
+  if (!pedido.cliente.nome) erros.push("Nome do cliente.");
+  if (!pedido.cliente.endereco || !pedido.cliente.bairro) erros.push("Rua e bairro do cliente.");
+  if (soDigitosNf(pedido.cliente.cep).length !== 8) erros.push("CEP do cliente.");
+  pedido.itens.forEach((i, n) => {
+    if (soDigitosNf(i.ncm).length !== 8) erros.push(`NCM do item ${n + 1}.`);
+    if (!/^5\d{3}$/.test(soDigitosNf(i.cfop))) erros.push(`CFOP do item ${n + 1} (venda no Ceará começa com 5).`);
+  });
+  if (erros.length) return msgNota(`Confira: ${erros.join(" ")}`);
+  botao.disabled = true;
+  msgNota("Enviando para a Sefaz...", true);
+  try {
+    // Rua, número e complemento já vão separados (o servidor só separa quando o número vem vazio)
+    const r = await chamarServidorNota("POST", "/emitir", pedido);
+    if (!r.autorizada) {
+      botao.disabled = false;
+      return msgNota(`A Sefaz não autorizou (${r.cStat}): ${r.motivo}`);
+    }
+    const notas = lerNotas();
+    notas.push({ chave: r.chave, numero: r.numero, serie: r.serie, data: r.data, valor: r.valor, protocolo: r.protocolo, ambiente: r.ambiente, xml: r.xml });
+    form.notasFiscais.value = JSON.stringify(notas);
+    desenharNotas();
+    await salvarNoServidor({ silencioso: true });
+    msgNota(`Nota nº ${r.numero} autorizada (protocolo ${r.protocolo}). A DANFE e o XML estão no documento.`, true);
+  } catch (err) {
+    botao.disabled = false;
+    msgNota(err.message);
+  }
+});
+
+/* Notas guardadas no documento */
+function lerNotas() {
+  try { const l = JSON.parse(form.notasFiscais.value || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+}
+function baixarArquivo(conteudo, nome, tipo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const a = document.createElement("a");
+  a.href = url; a.download = nome;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function desenharNotas() {
+  const lista = document.querySelector("#nota-lista");
+  if (!lista || !form.notasFiscais) return;
+  const notas = lerNotas();
+  lista.replaceChildren(...notas.map((n) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span><strong>NF-e nº ${escHtml(n.numero)}</strong> série ${escHtml(n.serie)} - ${escHtml(dataBR(String(n.data).slice(0, 10)))} - ${reais.format(Number(n.valor) || 0)}${n.ambiente === 2 ? ' <em class="nota__selo">TESTE</em>' : ""}</span>`;
+    const danfe = document.createElement("button");
+    danfe.type = "button"; danfe.className = "btn btn--linha"; danfe.textContent = "Baixar DANFE";
+    danfe.addEventListener("click", () => gerarDanfe(n.xml).catch((e) => aviso(`Não foi possível gerar a DANFE: ${e.message}`, "")));
+    const xml = document.createElement("button");
+    xml.type = "button"; xml.className = "btn btn--linha"; xml.textContent = "Baixar XML";
+    xml.addEventListener("click", () => baixarArquivo(n.xml, `${n.chave}-nfe.xml`, "application/xml"));
+    li.append(danfe, xml);
+    return li;
+  }));
+}
+
+/* ---------- DANFE (PDF) a partir do XML autorizado ---------- */
+// Código de barras Code 128 (conjunto C: dois dígitos por barra), como a DANFE pede para a chave
+const CODE128 = ("212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 " +
+  "123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 " +
+  "131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 " +
+  "213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 " +
+  "112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 " +
+  "421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112").split(" ");
+function barrasCode128C(digitos) {
+  const valores = [105];
+  for (let i = 0; i < digitos.length; i += 2) valores.push(Number(digitos.slice(i, i + 2)));
+  const soma = valores.reduce((s, v, i) => s + v * (i || 1), 0);
+  valores.push(soma % 103, 106);
+  return valores.map((v) => CODE128[v]).join("");
+}
+function desenharCodigoBarras(doc, digitos, x, y, largura, altura) {
+  const padrao = barrasCode128C(digitos);
+  const modulos = [...padrao].reduce((s, c) => s + Number(c), 0);
+  const m = largura / modulos;
+  let cx = x;
+  [...padrao].forEach((c, i) => {
+    const w = Number(c) * m;
+    if (i % 2 === 0) doc.rect(cx, y, w, altura, "F");
+    cx += w;
+  });
+}
+
+async function gerarDanfe(xmlTexto) {
+  const x = new DOMParser().parseFromString(xmlTexto, "application/xml");
+  const pega = (pai, nome) => { const el = (pai || x).getElementsByTagName(nome)[0]; return el ? el.textContent : ""; };
+  const no = (nome, pai) => (pai || x).getElementsByTagName(nome)[0] || null;
+  const ide = no("ide"), emit = no("emit"), dest = no("dest"), tot = no("ICMSTot"), prot = no("infProt");
+  if (!ide || !emit) throw new Error("XML da nota incompleto.");
+  const chave = pega(prot, "chNFe") || (no("infNFe").getAttribute("Id") || "").replace("NFe", "");
+  const teste = pega(ide, "tpAmb") === "2";
+  const num = (v) => numero.format(Number(v) || 0);
+  const fmtDoc = (d) => d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  const fmtCep = (c) => c.replace(/^(\d{5})(\d{3})$/, "$1-$2");
+  const dataHora = (dh) => dh ? `${dataBR(dh.slice(0, 10))} ${dh.slice(11, 19)}` : "";
+  const nNF = pega(ide, "nNF").padStart(9, "0").replace(/^(\d{3})(\d{3})(\d{3})$/, "$1.$2.$3");
+  const serie = pega(ide, "serie").padStart(3, "0");
+  const chaveFmt = chave.replace(/(\d{4})(?=\d)/g, "$1 ");
+  const endE = no("enderEmit", emit), endD = dest ? no("enderDest", dest) : null;
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  const M = 7, W = 210 - 2 * M;
+  doc.setLineWidth(0.2);
+  doc.setDrawColor(0); doc.setTextColor(0);
+  // Caixa com rótulo pequeno em cima e valor embaixo
+  const caixa = (cx, cy, w, h, rotulo, valor, { alinhar = "left", tam = 8, negrito = false } = {}) => {
+    doc.rect(cx, cy, w, h);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(5.2);
+    doc.text(txt(rotulo).toUpperCase(), cx + 1, cy + 2.2);
+    doc.setFont("helvetica", negrito ? "bold" : "normal"); doc.setFontSize(tam);
+    const tx = alinhar === "right" ? cx + w - 1 : alinhar === "center" ? cx + w / 2 : cx + 1;
+    doc.text(doc.splitTextToSize(txt(valor), w - 2)[0] || "", tx, cy + h - 1.4, { align: alinhar });
+  };
+  const titulo = (ty, t) => { doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.text(t, M, ty - 0.8); };
+
+  // Canhoto
+  let y = M;
+  doc.rect(M, y, W - 40, 9);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(5.5);
+  doc.text(doc.splitTextToSize(txt(`RECEBEMOS DE ${pega(emit, "xNome")} OS PRODUTOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO. EMISSÃO: ${dataBR(pega(ide, "dhEmi").slice(0, 10))} - DESTINATÁRIO: ${dest ? pega(dest, "xNome") : ""} - VALOR TOTAL: R$ ${num(pega(tot, "vNF"))}`), W - 44), M + 1, y + 2.5);
+  caixa(M, y + 9, 40, 8, "Data de recebimento", "");
+  caixa(M + 40, y + 9, W - 80, 8, "Identificação e assinatura do recebedor", "");
+  doc.rect(M + W - 40, y, 40, 17);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+  doc.text("NF-e", M + W - 20, y + 5, { align: "center" });
+  doc.setFontSize(8);
+  doc.text(`Nº ${nNF}`, M + W - 20, y + 10, { align: "center" });
+  doc.text(`SÉRIE ${serie}`, M + W - 20, y + 14.5, { align: "center" });
+  doc.setLineDashPattern([1, 1], 0); doc.line(M, y + 19.5, M + W, y + 19.5); doc.setLineDashPattern([], 0);
+
+  // Cabeçalho: emitente (com a logo), DANFE e chave
+  y += 22;
+  const hCab = 33;
+  doc.rect(M, y, 84, hCab);
+  let xt = M + 2;
+  try {
+    const logo = await imagemParaDataURL(EMPRESA.logo, 480, "image/png");
+    const lh = 16, lw = Math.min(30, lh * logo.w / logo.h);
+    doc.addImage(logo.data, "PNG", M + 2, y + 3, lw, lw * logo.h / logo.w);
+    xt = M + 4 + lw;
+  } catch (e) {}
+  doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+  const larguraTxt = M + 84 - xt - 1;
+  doc.text(doc.splitTextToSize(txt(pega(emit, "xNome")), larguraTxt), xt, y + 6);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(6.5);
+  doc.text(doc.splitTextToSize(txt([
+    `${pega(endE, "xLgr")}, ${pega(endE, "nro")}`, `${pega(endE, "xBairro")} - ${fmtCep(pega(endE, "CEP"))}`,
+    `${pega(endE, "xMun")} - ${pega(endE, "UF")}`, pega(endE, "fone") && `Fone: ${pega(endE, "fone")}`,
+  ].filter(Boolean).join("\n")), larguraTxt), xt, y + 13);
+
+  const xd = M + 84;
+  doc.rect(xd, y, 34, hCab);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+  doc.text("DANFE", xd + 17, y + 5, { align: "center" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(5.5);
+  doc.text(["Documento Auxiliar da", "Nota Fiscal Eletrônica"], xd + 17, y + 8.5, { align: "center" });
+  doc.setFontSize(6.5);
+  doc.text(["0 - ENTRADA", "1 - SAÍDA"], xd + 3, y + 15);
+  doc.rect(xd + 24, y + 12.5, 6, 6);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+  doc.text(pega(ide, "tpNF"), xd + 27, y + 17, { align: "center" });
+  doc.setFontSize(8);
+  doc.text([`Nº ${nNF}`, `SÉRIE ${serie}`, "FOLHA 1/1"], xd + 17, y + 23, { align: "center" });
+
+  const xc = xd + 34, wc = M + W - xc;
+  doc.rect(xc, y, wc, hCab);
+  doc.setFillColor(0, 0, 0);
+  desenharCodigoBarras(doc, chave, xc + 3, y + 2, wc - 6, 11);
+  caixa(xc, y + 14.5, wc, 7, "Chave de acesso", chaveFmt, { alinhar: "center", tam: 7.5, negrito: true });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(6.5);
+  doc.text(["Consulta de autenticidade no portal nacional da NF-e", "www.nfe.fazenda.gov.br/portal ou no site da Sefaz autorizadora"], xc + wc / 2, y + 25, { align: "center" });
+
+  y += hCab;
+  caixa(M, y, 108, 7, "Natureza da operação", pega(ide, "natOp"));
+  caixa(M + 108, y, W - 108, 7, "Protocolo de autorização de uso", prot ? `${pega(prot, "nProt")} - ${dataHora(pega(prot, "dhRecbto"))}` : "", { alinhar: "center" });
+  y += 7;
+  caixa(M, y, 70, 7, "Inscrição estadual", pega(emit, "IE"));
+  caixa(M + 70, y, 66, 7, "Inscrição estadual do subst. tributário", pega(emit, "IEST"));
+  caixa(M + 136, y, W - 136, 7, "CNPJ", fmtDoc(pega(emit, "CNPJ")));
+
+  // Destinatário
+  y += 11; titulo(y, "DESTINATÁRIO / REMETENTE");
+  const docDest = dest ? (pega(dest, "CNPJ") || pega(dest, "CPF")) : "";
+  caixa(M, y, 120, 7, "Nome / Razão social", dest ? pega(dest, "xNome") : "");
+  caixa(M + 120, y, 46, 7, "CNPJ / CPF", fmtDoc(docDest));
+  caixa(M + 166, y, W - 166, 7, "Data da emissão", dataBR(pega(ide, "dhEmi").slice(0, 10)));
+  y += 7;
+  caixa(M, y, 100, 7, "Endereço", endD ? [`${pega(endD, "xLgr")}, ${pega(endD, "nro")}`, pega(endD, "xCpl")].filter(Boolean).join(" - ") : "");
+  caixa(M + 100, y, 42, 7, "Bairro / Distrito", pega(endD, "xBairro"));
+  caixa(M + 142, y, 24, 7, "CEP", fmtCep(pega(endD, "CEP")));
+  caixa(M + 166, y, W - 166, 7, "Data da saída", dataBR((pega(ide, "dhSaiEnt") || "").slice(0, 10)));
+  y += 7;
+  caixa(M, y, 76, 7, "Município", pega(endD, "xMun"));
+  caixa(M + 76, y, 36, 7, "Fone / Fax", pega(endD, "fone"));
+  caixa(M + 112, y, 12, 7, "UF", pega(endD, "UF"));
+  caixa(M + 124, y, 42, 7, "Inscrição estadual", dest ? pega(dest, "IE") : "");
+  caixa(M + 166, y, W - 166, 7, "Hora da saída", (pega(ide, "dhSaiEnt") || "").slice(11, 19));
+
+  // Pagamento
+  y += 11; titulo(y, "PAGAMENTO");
+  const nomesPag = { "01": "Dinheiro", "03": "Cartão de crédito", "04": "Cartão de débito", "15": "Boleto", "17": "Pix", "18": "Transferência", "99": "Outros" };
+  const pags = [...x.getElementsByTagName("detPag")];
+  pags.slice(0, 4).forEach((p, i) => caixa(M + i * (W / 4), y, W / 4, 7, nomesPag[pega(p, "tPag")] || pega(p, "xPag") || "Pagamento", `R$ ${num(pega(p, "vPag"))}`));
+  if (!pags.length) caixa(M, y, W, 7, "Pagamento", "-");
+
+  // Cálculo do imposto
+  y += 11; titulo(y, "CÁLCULO DO IMPOSTO");
+  const wi = W / 6;
+  [["Base de cálculo do ICMS", "vBC"], ["Valor do ICMS", "vICMS"], ["Base de cálc. ICMS S.T.", "vBCST"], ["Valor do ICMS subst.", "vST"], ["Valor total do IPI", "vIPI"], ["Valor total dos produtos", "vProd"]]
+    .forEach(([r, k], i) => caixa(M + i * wi, y, wi, 7, r, num(pega(tot, k)), { alinhar: "right" }));
+  y += 7;
+  [["Valor do frete", "vFrete"], ["Valor do seguro", "vSeg"], ["Desconto", "vDesc"], ["Outras despesas", "vOutro"], ["Valor aprox. tributos", "vTotTrib"], ["Valor total da nota", "vNF"]]
+    .forEach(([r, k], i) => caixa(M + i * wi, y, wi, 7, r, num(pega(tot, k)), { alinhar: "right", negrito: k === "vNF" }));
+
+  // Transportador
+  y += 11; titulo(y, "TRANSPORTADOR / VOLUMES TRANSPORTADOS");
+  const modFrete = { 0: "0 - Por conta do emitente", 1: "1 - Por conta do destinatário", 2: "2 - Por conta de terceiros", 9: "9 - Sem frete" }[pega(no("transp"), "modFrete")] || "";
+  caixa(M, y, 90, 7, "Razão social", pega(no("transporta"), "xNome"));
+  caixa(M + 90, y, 50, 7, "Frete", modFrete);
+  caixa(M + 140, y, W - 140, 7, "CNPJ / CPF", "");
+
+  // Produtos
+  y += 11; titulo(y, "DADOS DOS PRODUTOS / SERVIÇOS");
+  const linhas = [...x.getElementsByTagName("det")].map((d) => {
+    const p = no("prod", d), icms = no("ICMS", d);
+    const cst = icms ? (pega(icms, "CSOSN") || (pega(icms, "orig") + pega(icms, "CST"))) : "";
+    return [pega(p, "cProd"), txt(pega(p, "xProd")), pega(p, "NCM"), cst, pega(p, "CFOP"), pega(p, "uCom"),
+      num(pega(p, "qCom")), num(pega(p, "vUnCom")), num(pega(p, "vProd")), num(pega(icms, "vBC")), num(pega(icms, "vICMS")), num(pega(no("IPI", d), "vIPI")), num(pega(icms, "pICMS")), num(pega(no("IPI", d), "pIPI"))];
+  });
+  doc.autoTable({
+    startY: y,
+    margin: { left: M, right: M },
+    head: [["CÓDIGO", "DESCRIÇÃO DO PRODUTO / SERVIÇO", "NCM/SH", "CSOSN", "CFOP", "UN", "QUANT.", "VALOR UNIT.", "VALOR TOTAL", "B.CÁLC. ICMS", "VALOR ICMS", "VALOR IPI", "ALÍQ. ICMS", "ALÍQ. IPI"]],
+    body: linhas,
+    theme: "grid",
+    styles: { fontSize: 6, cellPadding: 0.8, lineColor: 0, lineWidth: 0.15, textColor: 0, valign: "middle" },
+    headStyles: { fillColor: [255, 255, 255], textColor: 0, fontSize: 5, fontStyle: "bold", halign: "center" },
+    columnStyles: { 0: { cellWidth: 11 }, 1: { cellWidth: "auto" }, 2: { cellWidth: 13 }, 3: { cellWidth: 9, halign: "center" }, 4: { cellWidth: 9, halign: "center" }, 5: { cellWidth: 7, halign: "center" },
+      6: { cellWidth: 11, halign: "right" }, 7: { cellWidth: 13, halign: "right" }, 8: { cellWidth: 14, halign: "right" }, 9: { cellWidth: 12, halign: "right" }, 10: { cellWidth: 11, halign: "right" }, 11: { cellWidth: 10, halign: "right" }, 12: { cellWidth: 9, halign: "right" }, 13: { cellWidth: 9, halign: "right" } },
+  });
+
+  // Dados adicionais
+  y = Math.max(doc.lastAutoTable.finalY + 6, 240);
+  if (y > 262) { doc.addPage(); y = M + 4; }
+  titulo(y, "DADOS ADICIONAIS");
+  const hAd = 297 - M - y;
+  doc.rect(M, y, 130, hAd); doc.rect(M + 130, y, W - 130, hAd);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(5.2);
+  doc.text("INFORMAÇÕES COMPLEMENTARES", M + 1, y + 2.2);
+  doc.text("RESERVADO AO FISCO", M + 131, y + 2.2);
+  doc.setFontSize(6.5);
+  doc.text(doc.splitTextToSize(txt(pega(no("infAdic"), "infCpl")), 127), M + 1, y + 5.5);
+
+  // Nota de teste: aviso no espaço livre entre os produtos e os dados adicionais (ou no rodapé dos dados adicionais)
+  if (teste) {
+    const livre = y - 4 - (doc.lastAutoTable.finalY + 2);
+    const ya = livre > 24 ? doc.lastAutoTable.finalY + 2 + livre / 2 : 297 - M - 6;
+    doc.setFont("helvetica", "bold");
+    if (livre > 24) { doc.setTextColor(240, 190, 190); doc.setFontSize(40); doc.text("SEM VALOR FISCAL", 105, ya, { align: "center" }); }
+    doc.setTextColor(200, 40, 40); doc.setFontSize(9);
+    doc.text(txt("EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO (TESTE) - SEM VALOR FISCAL"), 105, ya + (livre > 24 ? 8 : 0), { align: "center" });
+    doc.setTextColor(0);
+  }
+  doc.save(`DANFE-${pega(ide, "nNF")}-${chave}.pdf`);
 }
 
 // Já entrou antes neste aparelho? Confirma com o servidor (vale bloqueio na hora)
