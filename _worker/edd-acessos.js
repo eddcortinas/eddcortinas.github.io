@@ -8,10 +8,13 @@ const ADMIN = {
   usuario: "edduardo",
   salt: "__COPIAR_DO_WORKER_ATUAL__",
   hash: "__COPIAR_DO_WORKER_ATUAL__",
+  voltas: 10000, // voltas usadas para gerar o hash acima (senha nova: gerar com ITERACOES e trocar aqui)
 };
 // Chave que assina os acessos (fica só aqui no servidor)
 const CHAVE = "__COPIAR_DO_WORKER_ATUAL__";
-const ITERACOES = 10000;
+const ITERACOES = 100000; // o máximo que a Cloudflare aceita
+const ITERACOES_ANTIGAS = 10000; // acesso sem o campo "voltas": sobe para ITERACOES quando a pessoa entra
+const SENHA_MINIMA = 10; // só para senha nova; as atuais continuam valendo
 const VALIDADE_DIAS = 30;
 const ORIGENS = ["https://eddcortinas.com.br", "https://www.eddcortinas.com.br", "https://eddcortinas.github.io", "http://localhost:5173"];
 
@@ -54,9 +57,9 @@ function contaValida(c) {
   };
 }
 
-async function codigoSenha(senha, salt) {
+async function codigoSenha(senha, salt, voltas = ITERACOES) {
   const k = await crypto.subtle.importKey("raw", enc.encode(senha), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: ITERACOES }, k, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: voltas }, k, 256);
   return hex(bits);
 }
 async function assinar(texto) {
@@ -84,6 +87,46 @@ async function lerAcesso(req, env) {
   // Usuário comum: confere na hora se continua liberado (bloqueio vale na hora)
   const reg = await env.USUARIOS.get(`u:${d.u}`, "json");
   return reg && reg.ativo ? { ...d, papel: papelValido(reg.papel), nome: reg.nome || "" } : null;
+}
+
+/* ---------- Limite de tentativas de login ----------
+   Conta os erros na memória do servidor e só grava no KV quando bloqueia (o plano grátis tem 1.000 gravações
+   por dia, que também servem para salvar orçamentos). Cada centro da Cloudflare tem a sua memória, então o
+   limite é aproximado; o bloqueio gravado vale para todos, em até cerca de 1 minuto. */
+const JANELA_LOGIN = 15 * 60; // segundos
+const LIMITES_LOGIN = { pessoa: 8, ip: 30 }; // erros por aparelho e login; erros por aparelho, somando todos os logins
+const tentativas = new Map();
+async function chavesLogin(req, usuario) {
+  const ip = req.headers.get("CF-Connecting-IP") || "sem-ip";
+  const resumo = async (t) => hex(await crypto.subtle.digest("SHA-256", enc.encode(t))).slice(0, 32);
+  return { pessoa: `bloq:${await resumo(`${ip} ${usuario}`)}`, ip: `bloq:${await resumo(ip)}` };
+}
+// Conta a tentativa ANTES de conferir a senha, para pedidos ao mesmo tempo não passarem do limite
+async function loginBloqueado(env, chaves) {
+  const agora = Date.now();
+  if (tentativas.size > 5000) for (const [k, t] of tentativas) if (t.ate < agora) tentativas.delete(k);
+  let bloqueado = false;
+  for (const tipo of Object.keys(LIMITES_LOGIN)) {
+    let t = tentativas.get(chaves[tipo]);
+    if (!t || t.ate < agora) { t = { n: 0, ate: agora + JANELA_LOGIN * 1000 }; tentativas.set(chaves[tipo], t); }
+    t.n += 1;
+    if (t.n > LIMITES_LOGIN[tipo]) {
+      bloqueado = true;
+      if (!t.gravado) {
+        t.gravado = true;
+        await env.USUARIOS.put(chaves[tipo], "1", { expirationTtl: JANELA_LOGIN }).catch(() => {});
+      }
+    }
+  }
+  if (bloqueado) return true;
+  const gravados = await Promise.all(Object.values(chaves).map((k) => env.USUARIOS.get(k)));
+  return gravados.some(Boolean);
+}
+// Entrou: os erros daquele login zeram, e esta tentativa não conta para o aparelho
+function loginCerto(chaves) {
+  tentativas.delete(chaves.pessoa);
+  const t = tentativas.get(chaves.ip);
+  if (t) t.n -= 1;
 }
 
 const emailValido = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -146,13 +189,26 @@ async function tratar(req, env) {
     const usuario = String(dados.usuario || "").trim().toLowerCase();
     const senha = String(dados.senha || "").trim();
     if (!usuario || !senha) return [400, { erro: "Informe login e senha." }];
+    const chaves = await chavesLogin(req, usuario);
+    if (await loginBloqueado(env, chaves)) return [429, { erro: "Muitas tentativas. Espere 15 minutos e tente de novo." }];
     if (usuario === ADMIN.usuario) {
-      if (!iguais(await codigoSenha(senha, ADMIN.salt), ADMIN.hash)) return [401, { erro: "Login ou senha incorretos." }];
+      if (!iguais(await codigoSenha(senha, ADMIN.salt, ADMIN.voltas), ADMIN.hash)) return [401, { erro: "Login ou senha incorretos." }];
+      loginCerto(chaves);
       return [200, { acesso: await criarAcesso(usuario, true), usuario, adm: true, papel: "admin", nome: "" }];
     }
     const reg = await env.USUARIOS.get(`u:${usuario}`, "json");
-    if (!reg || !iguais(await codigoSenha(senha, reg.salt), reg.hash)) return [401, { erro: "Login ou senha incorretos." }];
+    // E-mail sem acesso também faz a conta, para a demora da resposta não revelar quem tem acesso
+    const voltas = reg ? reg.voltas || ITERACOES_ANTIGAS : ITERACOES;
+    const codigo = await codigoSenha(senha, reg ? reg.salt : "sem-acesso", voltas);
+    if (!reg || !iguais(codigo, reg.hash)) return [401, { erro: "Login ou senha incorretos." }];
+    loginCerto(chaves);
     if (!reg.ativo) return [403, { erro: "Seu acesso está bloqueado. Fale com o administrador." }];
+    // Senha guardada do jeito antigo: guarda de novo com mais voltas (se não der, fica para a próxima vez)
+    if (voltas < ITERACOES) {
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const novo = { ...reg, salt, hash: await codigoSenha(senha, salt), voltas: ITERACOES };
+      await env.USUARIOS.put(`u:${usuario}`, JSON.stringify(novo)).catch(() => {});
+    }
     return [200, { acesso: await criarAcesso(usuario, false), usuario, adm: false, papel: papelValido(reg.papel), nome: reg.nome || "" }];
   }
 
@@ -422,11 +478,11 @@ async function tratar(req, env) {
     const email = String(dados.email || "").trim().toLowerCase();
     const senha = String(dados.senha || "").trim();
     if (!emailValido(email)) return [400, { erro: "E-mail inválido." }];
-    if (senha.length < 6) return [400, { erro: "A senha precisa ter pelo menos 6 caracteres." }];
+    if (senha.length < SENHA_MINIMA) return [400, { erro: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.` }];
     const antigo = await env.USUARIOS.get(`u:${email}`, "json");
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
     await env.USUARIOS.put(`u:${email}`, JSON.stringify({
-      salt, hash: await codigoSenha(senha, salt), ativo: true, criado: antigo ? antigo.criado : new Date().toISOString(),
+      salt, hash: await codigoSenha(senha, salt), voltas: ITERACOES, ativo: true, criado: antigo ? antigo.criado : new Date().toISOString(),
       nome: nomeValido(dados.nome) || (antigo && antigo.nome) || "", papel: papelValido(dados.papel || (antigo && antigo.papel)),
     }));
     return [200, { ok: true, atualizado: !!antigo, papel: papelValido(dados.papel || (antigo && antigo.papel)) }];
