@@ -1,0 +1,28 @@
+-- Valores iniciais. Preços e comissão ficam vazios ("a definir") até serem preenchidos em Ajustes.
+INSERT OR IGNORE INTO config VALUES ('nome','Eu e a Patroa'),('whatsapp',''),('intervalo','30');
+INSERT OR IGNORE INTO profissionais (id,nome,ordem,horario) VALUES ('ellen','Ellen',1,'{"2":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"3":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"4":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"5":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"6":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780}}'),('eric','Eric',2,'{"2":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"3":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"4":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"5":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"6":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780}}');
+INSERT OR IGNORE INTO usuarios (id,nome,login) VALUES ('eddu','eddu','eddu'),('ellen','Ellen','ellen'),('eric','Eric','eric');
+INSERT OR IGNORE INTO servicos (id,grupo,nome,min,ordem) VALUES
+('dsocial','Degradê','Degradê social',45,1),
+('low','Degradê','Degradê baixo (low fade)',45,2),
+('mid','Degradê','Degradê médio (mid fade)',45,3),
+('high','Degradê','Degradê alto (high fade)',45,4),
+('taper','Degradê','Taper fade (americano)',45,5),
+('navalhado','Degradê','Degradê navalhado (skin fade)',60,6),
+('social','Clássicos e modernos','Corte social',30,7),
+('risco','Clássicos e modernos','Social com risco lateral',40,8),
+('tesoura','Clássicos e modernos','Corte na tesoura',45,9),
+('crop','Clássicos e modernos','Crop texturizado',45,10),
+('mullet','Clássicos e modernos','Mullet moderno',60,11),
+('cacheado','Clássicos e modernos','Cacheado ou black power',60,12),
+('buzz','Clássicos e modernos','Raspado (buzz cut)',20,13),
+('infantil','Clássicos e modernos','Corte infantil',30,14),
+('barba','Barba','Barba',30,15),
+('toalha','Barba','Barba com toalha quente',45,16),
+('pezinho','Sobrancelha e acabamento','Pezinho',15,17),
+('sobrancelha','Sobrancelha e acabamento','Sobrancelha',15,18),
+('desenho','Sobrancelha e acabamento','Risco ou desenho',15,19),
+('pigmento','Química e cor','Pigmentação',30,20),
+('luzes','Química e cor','Luzes',90,21),
+('platinado','Química e cor','Platinado',120,22),
+('alisa','Química e cor','Relaxamento ou alisamento',60,23);
