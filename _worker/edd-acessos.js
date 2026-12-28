@@ -192,7 +192,7 @@ async function tratar(req, env) {
     const chaves = await chavesLogin(req, usuario);
     if (await loginBloqueado(env, chaves)) return [429, { erro: "Muitas tentativas. Espere 15 minutos e tente de novo." }];
     if (usuario === ADMIN.usuario) {
-      if (!iguais(await codigoSenha(senha, ADMIN.salt, ADMIN.voltas), ADMIN.hash)) return [401, { erro: "Login ou senha incorretos." }];
+      if (!iguais(await codigoSenha(senha, ADMIN.salt, ADMIN.voltas || ITERACOES_ANTIGAS), ADMIN.hash)) return [401, { erro: "Login ou senha incorretos." }];
       loginCerto(chaves);
       return [200, { acesso: await criarAcesso(usuario, true), usuario, adm: true, papel: "admin", nome: "" }];
     }
