@@ -65,7 +65,7 @@ function ficha(id) {
     fecharJanela(); avisar(dizer); app.redesenhar();
   };
   abrirJanela(a.cliente_nome, html`<p><b>${diaCurto(a.data)}, ${hora(a.inicio)} às ${hora(a.fim)}</b> com ${app.nomes()[a.prof]}</p>
-    <p><span class="selo ${a.status === "pendente" ? "pend" : a.status === "atendido" ? "bom" : ""}">${STATUS[a.status]}</span> ${falta ? html`<span class="selo falta">Falta avisar</span>` : ""}${a.origem === "link" ? html` <span class="sub">Marcado pelo link</span>` : ""}</p>
+    <p><span class="selo ${a.status === "pendente" ? "pend" : a.status === "atendido" ? "bom" : ""}">${STATUS[a.status]}</span> ${falta ? html`<span class="selo falta">Falta avisar</span>` : ""}${a.origem === "link" ? html` <span class="sub">Marcado pelo link${a.conta_email ? `, conta ${a.conta_email}` : ""}</span>` : ""}</p>
     <div style="margin:12px 0">${a.itens.map((i) => html`<p class="fila pontas"><span>${i.q > 1 ? `${i.q}x ` : ""}${i.nome} <span class="sub">(${i.min * i.q} min)</span></span><span class="num">${i.preco == null ? "a definir" : reais(i.preco * i.q)}</span></p>`)}
     ${t.desconto ? html`<p class="fila pontas"><span>Desconto</span><span class="num">- ${reais(t.desconto)}</span></p>` : ""}<p class="fila pontas"><b>Total</b><b class="num">${totalTexto(t)}</b></p></div>
     <p class="sub linhas">${[telefoneTexto(a.tel), a.numero, a.pagamento, a.obs].filter(Boolean).join("\n")}</p><p class="erro" role="alert"></p>

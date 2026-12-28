@@ -26,7 +26,7 @@ export async function pedir(rota, corpo) {
     r = await fetch(rota, corpo ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) } : {});
   } catch { throw new Error("Sem conexão com a internet. Nada foi salvo."); }
   const d = await r.json().catch(() => ({ erro: "O servidor não respondeu direito. Tente de novo." }));
-  if (r.status === 401 && !/entrar$/.test(rota)) { dispatchEvent(new Event("sem-login")); throw new SemLogin(d.erro); }
+  if (r.status === 401 ) { dispatchEvent(new Event("sem-login")); throw new SemLogin(d.erro); }
   if (!r.ok || d.erro) throw Object.assign(new Error(d.erro || "Tente de novo."), { codigo: r.status });
   return d;
 }
@@ -77,6 +77,18 @@ export function ligar(area, acoes) {
 function mostrarErro(area, texto) {
   const el = $(".erro", area);
   if (el) { el.textContent = texto; el.scrollIntoView({ block: "center", behavior: "smooth" }); } else avisar(texto);
+}
+/* Entrar com o Google. O Google recusa o login dentro do navegador do Instagram, do Facebook e parecidos. */
+const dentroDeApp = () => /Instagram|FBAN|FBAV|FB_IAB|; wv\)/.test(navigator.userAgent);
+const LETRA_G = new Cru('<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>');
+export const botaoGoogle = () => (dentroDeApp()
+  ? html`<p class="caixa" style="margin-top:12px">O Google não deixa entrar por dentro deste aplicativo. Copie o link e abra no Safari ou no Chrome.</p><button type="button" class="go" style="width:100%;margin-top:12px" data-a="copiar">Copiar o link</button>`
+  : html`<button type="button" class="google" data-a="google">${LETRA_G}<span>Continuar com o Google</span></button>`);
+// Voltou do Google: o passe vem depois do # e sai do endereço na hora
+export function voltaDoGoogle() {
+  const v = new URLSearchParams(location.hash.slice(1)), passe = v.get("id_token"), erro = v.get("error");
+  if (passe || erro) history.replaceState(null, "", location.pathname);
+  return { passe, aviso: erro ? "Você não entrou com o Google. Toque em continuar para tentar de novo." : "" };
 }
 export async function copiar(texto, aviso) {
   try { await navigator.clipboard.writeText(texto); avisar(aviso); } catch { avisar("O aparelho não deixou copiar."); }

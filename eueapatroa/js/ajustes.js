@@ -71,8 +71,8 @@ async function abrir(a) {
     <h2 style="margin-top:32px">Serviços</h2><p class="sub">Preço vazio aparece como "a definir". Mudar um preço aqui não altera os horários já marcados.</p>
     <div id="servicos">${servicos()}</div><button type="button" style="margin-top:12px" data-a="novoServico">Adicionar serviço</button>
     <div class="salvar"><p class="erro" role="alert"></p><button class="go" style="width:100%;max-width:360px">Salvar ajustes</button></div></form>
-  <section style="margin-top:34px"><h2>Acessos</h2><p class="sub" style="margin:4px 0 10px">O convite é um link para a pessoa criar a própria senha. Vale uma vez, por 7 dias.</p>
-    ${acessos.map((u) => html`<div class="item fila pontas"><span><b>${u.nome}</b><br><span class="sub">login ${u.login}, ${u.pronto ? "senha criada" : "ainda sem senha"}</span></span><button data-a="convite:${u.id}">${u.pronto ? "Trocar senha" : "Criar convite"}</button></div>`)}
+  <section style="margin-top:34px"><h2>Acessos</h2><p class="sub" style="margin:4px 0 10px">Cada pessoa entra com a própria conta do Google. ${app.base.eu.dono ? "O convite é um link que liga a conta dela ao app. Vale uma vez, por 7 dias." : "Para trocar de conta, peça um convite ao dono do app."}</p>
+    ${acessos.map((u) => html`<div class="item fila pontas"><span><b>${u.nome}</b><br><span class="sub">${u.email || "ainda sem conta"}</span></span>${app.base.eu.dono ? html`<button data-a="convite:${u.id}">${u.email ? "Trocar conta" : "Criar convite"}</button>` : ""}</div>`)}
     <button style="margin-top:20px" data-a="sair">Sair deste aparelho</button></section>`;
 }
 function depois(tela) {
@@ -114,8 +114,8 @@ export const ajustes = {
     novoServico: () => { R.servicos.push({ id: "", grupo: GRUPOS.at(-1), nome: "", min: "30", preco: "" }); por($("#servicos"), servicos()); $(`[data-c="servicos.${R.servicos.length - 1}.nome"]`).focus(); },
     convite: async (id) => {
       const u = acessos.find((x) => x.id === id), { codigo } = await pedir("/api/acessos/convite", { id }), url = `(no teste o convite não funciona; depois de publicar, o link aparece aqui)`;
-      abrirJanela(`Convite de ${u.nome}`, html`<p>Mande este link só para ${u.nome}. Quem abrir cria a senha desse acesso.</p><p class="caixa" style="margin-top:12px;overflow-wrap:anywhere">${url}</p>
-        <div class="acoes"><button class="go" data-a="copiar">Copiar link</button><a class="bt" target="_blank" rel="noopener" href="${linkWhats("", `${u.nome}, crie a sua senha da agenda: ${url}`)}">WhatsApp</a></div>`, { copiar: () => copiar(url, "Convite copiado.") });
+      abrirJanela(`Convite de ${u.nome}`, html`<p>Mande este link só para ${u.nome}. Quem abrir e entrar com o Google fica com esse acesso.</p><p class="caixa" style="margin-top:12px;overflow-wrap:anywhere">${url}</p>
+        <div class="acoes"><button class="go" data-a="copiar">Copiar link</button><a class="bt" target="_blank" rel="noopener" href="${linkWhats("", `${u.nome}, entre na agenda com a sua conta do Google: ${url}`)}">WhatsApp</a></div>`, { copiar: () => copiar(url, "Convite copiado.") });
     },
     sair: async () => { await pedir("/api/sair", {}); R = null; location.reload(); },
   },

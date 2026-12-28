@@ -1,7 +1,7 @@
 -- Valores iniciais. Preços e comissão ficam vazios ("a definir") até serem preenchidos em Ajustes.
 INSERT OR IGNORE INTO config VALUES ('nome','Eu e a Patroa'),('whatsapp',''),('intervalo','30');
 INSERT OR IGNORE INTO profissionais (id,nome,ordem,horario) VALUES ('ellen','Ellen',1,'{"2":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"3":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"4":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"5":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"6":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780}}'),('eric','Eric',2,'{"2":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"3":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"4":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"5":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780},"6":{"abre":540,"fecha":1140,"almoco_de":720,"almoco_ate":780}}');
-INSERT OR IGNORE INTO usuarios (id,nome,login) VALUES ('eddu','eddu','eddu'),('ellen','Ellen','ellen'),('eric','Eric','eric');
+INSERT OR IGNORE INTO usuarios (id,nome,dono) VALUES ('eddu','eddu',1),('ellen','Ellen',0),('eric','Eric',0);
 INSERT OR IGNORE INTO servicos (id,grupo,nome,min,ordem) VALUES
 ('dsocial','Degradê','Degradê social',45,1),
 ('low','Degradê','Degradê baixo (low fade)',45,2),
