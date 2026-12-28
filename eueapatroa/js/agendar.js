@@ -1,6 +1,6 @@
 /* Página do cliente: escolhe serviço, profissional, dia e hora livre. Não recebe nada sobre outros clientes. */
-import { diaCurto, hora, precoTexto, totais, totalTexto, linkWhats, MESES, GRUPOS } from "./comum.js";
-import { $, html, por, pedir, ligar, apertado } from "./ui.js";
+import { diaCurto, hora, precoTexto, totais, totalTexto, linkWhats, telefoneTexto, MESES, GRUPOS } from "./comum.js";
+import { $, html, por, pedir, ligar, apertado, copiar, botaoGoogle, voltaDoGoogle } from "./ui.js";
 
 const tela = $("#tela-cliente");
 let D, dias = null, vez = 0;
@@ -52,6 +52,22 @@ async function buscar() {
     pintar("quando", "resumo");
   } catch (e) { if (minha === vez) por($("#quando"), html`<p>${e.message}</p><button type="button" data-a="denovo">Tentar de novo</button>`); }
 }
+// Antes de ir ao Google, guarda o que já foi escolhido para continuar de onde parou
+const PEDIDO = "patroa-pedido";
+const lerPedido = () => { try { const p = JSON.parse(sessionStorage.getItem(PEDIDO)); sessionStorage.removeItem(PEDIDO); return p; } catch { return null; } };
+const guardarPedido = () => { try { sessionStorage.setItem(PEDIDO, JSON.stringify(E)); } catch { /* sem guardar: escolhe de novo */ } };
+const irAoGoogle = () => { return window.entrarDeTeste("cliente").then(comecar); };
+function dados() {
+  if (!D.conta) {
+    return html`<p>Entre com a sua conta do Google para confirmar. Não precisa criar senha.</p>
+      ${botaoGoogle()}
+      <p class="sub" style="margin-top:10px">A barbearia recebe só o seu nome e e-mail. No teste, o botão entra com uma conta de exemplo.</p>`;
+  }
+  const c = D.conta;
+  return html`<div class="fila pontas" style="margin-bottom:12px"><span class="sub" style="overflow-wrap:anywhere">${c.email}</span><button type="button" data-a="sair">Trocar de conta</button></div>
+    <div class="campos"><label>Seu nome<input name="nome" maxlength="60" autocomplete="name" value="${c.nome}" required></label><label>Seu WhatsApp com DDD<input name="tel" type="tel" maxlength="20" autocomplete="tel-national" placeholder="(85) 90000-0000" value="${telefoneTexto(c.tel)}" required></label></div>
+    <label style="margin-top:12px">Quer deixar um recado? (opcional)<input name="obs" maxlength="200"></label><p class="sub" style="margin-top:8px">A barbearia usa os seus dados só para cuidar do seu horário.</p>`;
+}
 function formulario() {
   const nomes = D.profs.map((p) => p.nome).join(" ou ");
   const ponto = (d, t, s) => html`<li><span class="kpi-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></span><span><b>${t}</b><br><span class="sub">${s}</span></span></li>`;
@@ -62,9 +78,8 @@ function formulario() {
     <h2 id="comeco">Marque o seu horário</h2><p class="sub" style="margin-top:6px">Toque em tudo o que você quer fazer. Pode escolher mais de um serviço.</p><form id="marcar" novalidate>
     <section class="bloco" id="servicos">${servicos()}</section><section class="bloco caixa"><h3>Seu pedido</h3><div id="pedido">${pedido()}</div></section><section class="bloco"><h3>Com quem</h3><div class="fila" id="quem">${quem()}</div></section>
     <section class="bloco"><h3>Dia e hora</h3><div id="quando">${quando()}</div></section>
-    <section class="bloco"><h3>Seus dados</h3><div class="campos"><label>Seu nome<input name="nome" maxlength="60" autocomplete="name" required></label><label>Seu WhatsApp com DDD<input name="tel" type="tel" maxlength="20" autocomplete="tel-national" placeholder="(85) 90000-0000" required></label></div>
-      <label style="margin-top:12px">Quer deixar um recado? (opcional)<input name="obs" maxlength="200"></label><p class="sub" style="margin-top:8px">A barbearia usa o seu WhatsApp só para falar do seu horário.</p></section>
-    <div class="caixa" id="resumo">${resumo()}</div><p class="erro" role="alert" style="margin:12px 0"></p><button class="go" style="width:100%;margin-top:12px">Confirmar horário</button></form>`);
+    <section class="bloco"><h3>Seus dados</h3><div id="dados">${dados()}</div></section>
+    <div class="caixa" id="resumo">${resumo()}</div><p class="erro" role="alert" style="margin:12px 0"></p>${D.conta ? html`<button class="go" style="width:100%;margin-top:12px">Confirmar horário</button>` : ""}</form>`);
 }
 async function marcar(f) {
   const falta = (t) => { throw new Error(t); };
@@ -72,7 +87,13 @@ async function marcar(f) {
   if (!E.data || E.inicio == null) falta("Escolha o dia e a hora.");
   if (!f.nome.trim()) falta("Escreva o seu nome.");
   let r;
-  try { r = await pedir("/api/publico/marcar", { ...E, ...f }); } catch (e) { if (e.codigo === 409) buscar(); throw e; }
+  try { r = await pedir("/api/publico/marcar", { ...E, ...f }); } catch (e) {
+    if (e.codigo === 409) buscar();
+    // A entrada venceu: volta a pedir o Google sem perder o que foi escolhido
+    if (e.codigo === 403) { D.conta = null; formulario(); pintar("quando"); }
+    throw e;
+  }
+  D.conta.tel = f.tel;
   const dizer = `Oi! Marquei pelo link: ${r.servico}, ${diaCurto(r.data)} às ${hora(r.inicio)}, com ${r.prof}.`;
   por(tela, html`<h2>Horário confirmado!</h2><div class="caixa" style="margin:16px 0"><p class="grande" style="font-size:26px">${diaCurto(r.data)} às ${hora(r.inicio)}</p><p style="margin-top:6px"><b>${r.servico}</b> com ${r.prof}</p>
     <p class="sub">${+r.data.slice(8)} de ${MESES[+r.data.slice(5, 7) - 1]}, ${r.min} minutos, ${r.aDefinir ? "preço a definir" : totalTexto({ total: r.total })}</p></div>
@@ -88,14 +109,25 @@ ligar(tela, () => ({
   descer: () => $("#comeco").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }),
   denovo: () => (D ? void buscar() : comecar()),
   outro: () => { Object.assign(E, { servicos: [], prof: "", data: "", inicio: null }); dias = null; formulario(); scrollTo(0, 0); },
+  google: () => { guardarPedido(); return irAoGoogle(); },
+  copiar: () => copiar(`${location.origin}/agendar`, "Link copiado. Abra no Safari ou no Chrome."),
+  sair: async () => { await pedir("/api/publico/sair", {}); guardarPedido(); await comecar(); },
   enviar_marcar: marcar,
 }));
 async function comecar() {
+  const volta = voltaDoGoogle();
+  let { aviso } = volta;
+  if (volta.passe) try { await pedir("/api/publico/google", { passe: volta.passe }); } catch (e) { aviso = e.message; }
   try {
     D = await pedir("/api/publico/dados");
     $("#nome").alt = D.nome;
     document.title = `Marcar horário | ${D.nome}`;
+    const p = lerPedido();
+    if (p) Object.assign(E, { ...p, servicos: p.servicos.filter((id) => D.servicos.some((s) => s.id === id)) });
     formulario();
+    if (E.servicos.length) await buscar();
+    if (p || aviso) $("#dados").closest("section").scrollIntoView({ block: "start" });
+    if (aviso) { $(".erro", tela).textContent = aviso; $(".erro", tela).scrollIntoView({ block: "center" }); }
   } catch (e) { por(tela, html`<p>${e.message}</p><p style="margin-top:12px"><button data-a="denovo">Tentar de novo</button></p>`); }
 }
 comecar();

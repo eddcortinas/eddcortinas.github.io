@@ -97,6 +97,7 @@ body:has(#menu:not([hidden])):not(.publico){padding-left:244px}.menu{width:244px
 .serv-aj{grid-template-columns:2fr 1.3fr 90px 110px 44px}.serv-aj .nome{grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;margin-top:14px;min-height:52px;border-radius:999px;background:#fff;color:#1f1f1f;border-color:#747775;font-size:17px}
 
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 #troca{background:#2b2822;color:#fff;padding:10px 0}#troca .fila{gap:8px}#troca button{background:none;color:#fff;border-color:#8a8172;min-height:44px;padding:6px 12px;font-size:15px}#troca button[aria-pressed=true]{background:#fff;color:#2b2822}#troca p{font-size:14px;margin-bottom:8px}.some{display:none!important}

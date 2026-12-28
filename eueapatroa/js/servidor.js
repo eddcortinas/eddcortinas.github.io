@@ -1,13 +1,13 @@
 /* Servidor da barbearia Eu e a Patroa (Cloudflare Worker + banco D1).
    - /api/publico/*: página do cliente. Só devolve serviços e horários livres, nunca dados de outros clientes.
    - o resto de /api/*: só com login. A sessão fica num cookie que o JavaScript da página não lê.
-   Nenhuma senha ou chave fica no código: cada pessoa cria a sua por um link de convite. */
+   Todos entram com o Google e o servidor confere a assinatura; o app não guarda senha de ninguém.
+   Na equipe, um convite liga a conta do Google à pessoa. */
 import {
   agora, dataValida, somarDias, totais, listaServicos, livres, depoisDeFechar, turno, motivoFora, jaPassou, ocupa, lerTelefone,
   retrato, GRUPOS, SEMANA, PAGAMENTOS, STATUS,
 } from "./comum.js";
 
-const VOLTAS = 25000; // PBKDF2; fica guardado por usuário para poder aumentar depois
 const SESSAO_DIAS = 30, CONVITE_DIAS = 7, DIAS_PUBLICO = 30;
 const enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -22,18 +22,8 @@ const texto = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, m
 const inteiro = (v, de, ate) => (Number.isInteger(v) && v >= de && v <= ate ? v : null);
 
 /* ---------- Login ---------- */
-async function codigoSenha(senha, sal, voltas) {
-  const k = await crypto.subtle.importKey("raw", enc.encode(senha), "PBKDF2", false, ["deriveBits"]);
-  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(sal), iterations: voltas }, k, 256));
-}
-function iguais(a, b) {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-}
-const biscoito = (valor, segundos) => `sessao=${valor}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${segundos}`;
-const lerBiscoito = (req) => (/(?:^|;\s*)sessao=([0-9a-f]+)/.exec(req.headers.get("Cookie") || "") || [])[1];
+const biscoito = (valor, segundos, nome = "sessao") => `${nome}=${valor}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${segundos}`;
+const lerBiscoito = (req, nome = "sessao") => (new RegExp(`(?:^|;\\s*)${nome}=([0-9a-f]+)`).exec(req.headers.get("Cookie") || "") || [])[1];
 
 async function abrirSessao(db, usuario) {
   const token = sorteio(32), t = Date.now();
@@ -46,7 +36,51 @@ async function abrirSessao(db, usuario) {
 async function quemE(req, db) {
   const token = lerBiscoito(req);
   if (!token) return null;
-  return db.prepare("SELECT u.id, u.nome, u.login FROM sessoes s JOIN usuarios u ON u.id = s.usuario WHERE s.token = ? AND s.ate > ?")
+  return db.prepare("SELECT u.id, u.nome, u.dono FROM sessoes s JOIN usuarios u ON u.id = s.usuario WHERE s.token = ? AND s.ate > ?")
+    .bind(await sha(token), Date.now()).first();
+}
+/* ---------- Entrar com o Google ----------
+   A pessoa vai ao Google e volta com um passe assinado (id_token). "ida" é um código sorteado que só o aparelho dela
+   tem: um passe pedido em outro aparelho não serve. */
+const deB64 = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+let chavesGoogle = { ate: 0, lista: [] };
+async function chaveGoogle(env, kid) {
+  const achar = () => chavesGoogle.lista.find((k) => k.kid === kid);
+  if (!achar() || chavesGoogle.ate < Date.now()) {
+    const r = await fetch(env.GOOGLE_CHAVES);
+    if (!r.ok) falha(503, "O Google não respondeu. Tente de novo.");
+    chavesGoogle = { ate: Date.now() + 36e5, lista: (await r.json()).keys };
+  }
+  return achar();
+}
+async function conferirGoogle(env, passe, ida) {
+  const recusar = () => falha(400, "Não deu para entrar com o Google. Tente de novo.");
+  if (!env.GOOGLE_ID) recusar();
+  const partes = String(passe || "").split(".");
+  let cab, eu;
+  try { [cab, eu] = partes.slice(0, 2).map((p) => JSON.parse(new TextDecoder().decode(deB64(p)))); } catch { recusar(); }
+  if (partes.length !== 3 || !cab || !eu || cab.alg !== "RS256" || !ida) recusar();
+  const jwk = await chaveGoogle(env, cab.kid);
+  if (!jwk) recusar();
+  const chave = await crypto.subtle.importKey("jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  let assinado = false;
+  try { assinado = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", chave, deB64(partes[2]), enc.encode(`${partes[0]}.${partes[1]}`)); } catch { recusar(); }
+  if (!assinado || !["https://accounts.google.com", "accounts.google.com"].includes(eu.iss) || eu.aud !== env.GOOGLE_ID
+    || !(eu.exp * 1000 > Date.now()) || eu.nonce !== await sha(ida) || !eu.sub || !eu.email || eu.email_verified !== true) recusar();
+  return { id: String(eu.sub), nome: texto(eu.name || eu.email.split("@")[0], 60), email: texto(eu.email, 120) };
+}
+async function irAoGoogle(env, volta) {
+  if (!env.GOOGLE_ID) falha(503, "O login com o Google ainda não foi ligado.");
+  const ida = sorteio(32), para = new URLSearchParams({
+    client_id: env.GOOGLE_ID, redirect_uri: volta, response_type: "id_token", scope: "openid email profile",
+    nonce: await sha(ida), prompt: "select_account", hl: "pt-BR",
+  });
+  return [{}, { Location: `https://accounts.google.com/o/oauth2/v2/auth?${para}`, "Set-Cookie": biscoito(ida, 600, "ida") }, 302];
+}
+async function contaCliente(req, db) {
+  const token = lerBiscoito(req, "cliente");
+  if (!token) return null;
+  return db.prepare("SELECT c.id, c.nome, c.email, c.tel FROM sessoes_cliente s JOIN contas c ON c.id = s.conta WHERE s.token = ? AND s.ate > ?")
     .bind(await sha(token), Date.now()).first();
 }
 // Limite de tentativas: no máximo "max" em "minutos" para cada chave
@@ -66,7 +100,7 @@ const abrir = (a) => ({ ...a, itens: JSON.parse(a.itens), conhecido: a.conhecido
 const lerProfs = async (db) => (await db.prepare("SELECT * FROM profissionais ORDER BY ordem").all()).results.map(abrirProf);
 const lerConfig = async (db) => Object.fromEntries((await db.prepare("SELECT * FROM config").all()).results.map((c) => [c.chave, c.valor]));
 const lerServicos = async (db) => (await db.prepare("SELECT id, grupo, nome, min, preco FROM servicos WHERE ativo = 1 ORDER BY ordem").all()).results;
-const CAMPOS = "a.*, c.tel AS tel FROM atendimentos a LEFT JOIN clientes c ON c.id = a.cliente";
+const CAMPOS = "a.*, c.tel AS tel, g.email AS conta_email FROM atendimentos a LEFT JOIN clientes c ON c.id = a.cliente LEFT JOIN contas g ON g.id = a.conta";
 async function umAtendimento(db, id) {
   const a = await db.prepare(`SELECT ${CAMPOS} WHERE a.id = ?`).bind(String(id || "")).first();
   return a ? abrir(a) : falha(404, "Esse registro não existe mais. Atualize a tela.");
@@ -120,7 +154,7 @@ function candidatos(profs, escolhido, dia, ocup) {
   return profs.slice().sort((a, b) => qtd(a) - qtd(b));
 }
 const COLUNAS = ["id", "numero", "tipo", "cliente", "cliente_nome", "prof", "data", "inicio", "fim", "status", "itens", "desconto",
-  "desconto_tipo", "total", "pagamento", "obs", "origem", "conhecido", "criado", "mudado"];
+  "desconto_tipo", "total", "pagamento", "obs", "origem", "conta", "conhecido", "criado", "mudado"];
 const inserir = (db, a) => db.prepare(`INSERT INTO atendimentos (${COLUNAS.join(",")}) VALUES (${COLUNAS.map(() => "?").join(",")})`)
   .bind(...COLUNAS.map((c) => a[c] ?? null));
 
@@ -155,7 +189,7 @@ async function marcar(db, a, escolhido, { velho = null, extra = false } = {}) {
 }
 async function gravar(db, a, velho) {
   if (!velho) return inserir(db, a).run();
-  const cols = COLUNAS.filter((c) => !["id", "criado", "origem", "numero"].includes(c));
+  const cols = COLUNAS.filter((c) => !["id", "criado", "origem", "numero", "conta"].includes(c));
   const r = await db.prepare(`UPDATE atendimentos SET ${cols.map((c) => `${c} = ?`).join(", ")}, versao = versao + 1 WHERE id = ? AND versao = ?`)
     .bind(...cols.map((c) => a[c] ?? null), velho.id, velho.versao).run();
   if (!r.meta.changes) mudouAntes();
@@ -310,11 +344,32 @@ async function salvarAjustes(db, d) {
 }
 
 /* ---------- Página do cliente ---------- */
-async function publico(rota, req, url, d, db) {
+async function publico(rota, req, url, d, env) {
+  const db = env.BANCO, ip = req.headers.get("CF-Connecting-IP") || "";
+  if (rota === "GET /api/publico/google") return irAoGoogle(env, `${url.origin}/agendar`);
+  if (rota === "POST /api/publico/google") {
+    await limitar(db, `google:${ip}`, 30, 15, "Muitas tentativas. Espere 15 minutos.");
+    const c = await conferirGoogle(env, d.passe, lerBiscoito(req, "ida")), token = sorteio(32), t = Date.now();
+    await db.batch([
+      db.prepare("INSERT INTO contas (id,nome,email,criado) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET nome=excluded.nome, email=excluded.email").bind(c.id, c.nome, c.email, t),
+      db.prepare("DELETE FROM sessoes_cliente WHERE ate < ?").bind(t),
+      db.prepare("INSERT INTO sessoes_cliente VALUES (?,?,?)").bind(await sha(token), c.id, t + SESSAO_DIAS * 864e5),
+    ]);
+    return [{}, { "Set-Cookie": biscoito(token, SESSAO_DIAS * 86400, "cliente") }];
+  }
+  if (rota === "POST /api/publico/sair") {
+    const t = lerBiscoito(req, "cliente");
+    if (t) await db.prepare("DELETE FROM sessoes_cliente WHERE token = ?").bind(await sha(t)).run();
+    return [{}, { "Set-Cookie": biscoito("", 0, "cliente") }];
+  }
+  const conta = await contaCliente(req, db);
   const [cfg, profs, servicos] = await Promise.all([lerConfig(db), lerProfs(db), lerServicos(db)]);
   const hoje = agora().data, ultimo = somarDias(hoje, DIAS_PUBLICO);
   if (rota === "GET /api/publico/dados") {
-    return { nome: cfg.nome, whatsapp: cfg.whatsapp || "", servicos, profs: profs.map((p) => ({ id: p.id, nome: p.nome })), hoje, ultimo };
+    return [{
+      nome: cfg.nome, whatsapp: cfg.whatsapp || "", servicos, profs: profs.map((p) => ({ id: p.id, nome: p.nome })), hoje, ultimo,
+      conta: conta && { nome: conta.nome, email: conta.email, tel: conta.tel || "" },
+    }];
   }
   const pegar = (ids) => {
     const lista = [...new Set(ids)].map((id) => servicos.find((s) => s.id === id));
@@ -331,19 +386,21 @@ async function publico(rota, req, url, d, db) {
     for (let dia = hoje; dia <= ultimo; dia = somarDias(dia, 1)) {
       dias[dia] = [...new Set(quem.flatMap((p) => livres(p, dia, min, ocup, { intervalo, now })))].sort((a, b) => a - b);
     }
-    return { min, dias };
+    return [{ min, dias }];
   }
   if (rota === "POST /api/publico/marcar") {
+    if (!conta) falha(403, "Entre com o Google para confirmar o horário.");
     const itens = pegar(Array.isArray(d.servicos) ? d.servicos : []), t = totais(itens);
     const nome = texto(d.nome, 60), tel = lerTelefone(d.tel), inicio = inteiro(d.inicio, 0, 1439);
     if (nome.length < 2) falha(400, "Escreva o seu nome.");
     if (!tel) falha(400, "O WhatsApp precisa ter o DDD e o número.");
     if (!dataValida(d.data) || d.data < hoje || d.data > ultimo || inicio == null) falha(400, "Escolha o dia e o horário.");
     if (d.prof && !profs.some((p) => p.id === d.prof)) falha(400, "Escolha o profissional.");
-    await limitar(db, `marcar:${req.headers.get("CF-Connecting-IP") || ""}`, 15, 60, "Foram muitos pedidos seguidos. Tente de novo daqui a pouco.");
+    await limitar(db, `marcar:${ip}`, 15, 60, "Foram muitos pedidos seguidos. Tente de novo daqui a pouco.");
+    await limitar(db, `conta:${conta.id}`, 10, 1440, "Foram muitos pedidos hoje. Para marcar outro horário, fale com a barbearia.");
     const abertos = await db.prepare(`SELECT COUNT(*) n FROM atendimentos a JOIN clientes c ON c.id = a.cliente
-      WHERE c.tel = ? AND a.tipo = 'horario' AND a.origem = 'link' AND a.status IN ('pendente','confirmado') AND a.data >= ?`).bind(tel, hoje).first();
-    if (abertos.n >= 4) falha(429, "Esse WhatsApp já tem 4 horários marcados. Para marcar outro, fale com a barbearia.");
+      WHERE (c.tel = ? OR a.conta = ?) AND a.tipo = 'horario' AND a.origem = 'link' AND a.status IN ('pendente','confirmado') AND a.data >= ?`).bind(tel, conta.id, hoje).first();
+    if (abertos.n >= 4) falha(429, "Você já tem 4 horários marcados. Para marcar outro, fale com a barbearia.");
     const livre = profs.filter((p) => !d.prof || p.id === d.prof);
     const ocup = await ocupados(db, d.data, d.data);
     if (!livre.some((p) => livres(p, d.data, t.min, ocup, { intervalo }).includes(inicio))) falha(409, SEM_VAGA);
@@ -351,9 +408,10 @@ async function publico(rota, req, url, d, db) {
     const a = await marcar(db, {
       id: sorteio(8), numero: await proximoNumero(db), tipo: "horario", cliente: await acharCliente(db, { nome, tel }, false), cliente_nome: nome,
       data: d.data, inicio, fim: inicio + t.min, status: "confirmado", itens: JSON.stringify(itens), desconto: 0, desconto_tipo: "%",
-      total: t.total, pagamento: "", obs: texto(d.obs, 200), origem: "link", criado: ms, mudado: ms,
+      total: t.total, pagamento: "", obs: texto(d.obs, 200), origem: "link", conta: conta.id, criado: ms, mudado: ms,
     }, d.prof || "");
-    return { data: a.data, inicio: a.inicio, min: t.min, prof: profs.find((p) => p.id === a.prof).nome, servico: listaServicos(itens), total: t.total, aDefinir: t.aDefinir };
+    await db.prepare("UPDATE contas SET tel = ? WHERE id = ?").bind(tel, conta.id).run();
+    return [{ data: a.data, inicio: a.inicio, min: t.min, prof: profs.find((p) => p.id === a.prof).nome, servico: listaServicos(itens), total: t.total, aDefinir: t.aDefinir }];
   }
   return falha(404, "Endereço não encontrado.");
 }
@@ -373,33 +431,33 @@ async function tratar(req, env) {
     if (!d || typeof d !== "object") falha(400, "Pedido inválido.");
   } else if (req.method !== "GET") falha(405, "Pedido inválido.");
 
-  if (url.pathname.startsWith("/api/publico/")) return [await publico(rota, req, url, d, db)];
+  if (url.pathname.startsWith("/api/publico/")) return publico(rota, req, url, d, env);
 
   const ip = req.headers.get("CF-Connecting-IP") || "";
-  if (rota === "POST /api/entrar") {
-    const login = texto(d.login, 40).toLowerCase(), senha = String(d.senha || "").slice(0, 200);
-    await limitar(db, `login:${ip}:${login}`, 8, 15, "Muitas tentativas. Espere 15 minutos.");
-    await limitar(db, `login:${ip}`, 30, 15, "Muitas tentativas. Espere 15 minutos.");
-    const u = await db.prepare("SELECT * FROM usuarios WHERE login = ?").bind(login).first();
-    const codigo = await codigoSenha(senha, (u && u.sal) || "sem-usuario", (u && u.voltas) || VOLTAS);
-    if (!u || !u.hash || !iguais(codigo, u.hash)) falha(401, "Login ou senha incorretos.");
-    await db.prepare("DELETE FROM tentativas WHERE chave = ?").bind(`login:${ip}:${login}`).run();
-    return [{ id: u.id, nome: u.nome }, await abrirSessao(db, u.id)];
-  }
-  if (rota === "GET /api/convite" || rota === "POST /api/convite") {
-    // Convite: a pessoa cria a própria senha. Vale uma vez.
+  if (rota === "GET /api/google") return irAoGoogle(env, `${url.origin}/`);
+  // Convite: vale uma vez e liga a conta do Google à pessoa
+  const convidado = async () => {
+    const u = await db.prepare("SELECT id, nome FROM usuarios WHERE convite = ? AND convite_ate > ?").bind(await sha(String(d.convite)), Date.now()).first();
+    return u || falha(404, "Este convite já foi usado ou venceu. Peça outro ao dono do app.");
+  };
+  if (rota === "POST /api/convite") {
     await limitar(db, `convite:${ip}`, 30, 15, "Muitas tentativas. Espere 15 minutos.");
-    const codigo = String((req.method === "GET" ? url.searchParams.get("codigo") : d.codigo) || "");
-    const h = await sha(codigo);
-    const u = await db.prepare("SELECT id, nome, login FROM usuarios WHERE convite = ? AND convite_ate > ?").bind(h, Date.now()).first();
-    if (!u) falha(404, "Este convite já foi usado ou venceu. Peça outro em Ajustes, Acessos.");
-    if (req.method === "GET") return [u];
-    const senha = String(d.senha || "");
-    if (senha.length < 8 || senha.length > 200) falha(400, "A senha precisa ter pelo menos 8 caracteres.");
-    const sal = sorteio();
-    const r = await db.prepare("UPDATE usuarios SET hash=?, sal=?, voltas=?, convite=NULL, convite_ate=NULL WHERE id=? AND convite=?")
-      .bind(await codigoSenha(senha, sal, VOLTAS), sal, VOLTAS, u.id, h).run();
+    return [{ nome: (await convidado()).nome }];
+  }
+  if (rota === "POST /api/google") {
+    await limitar(db, `google:${ip}`, 30, 15, "Muitas tentativas. Espere 15 minutos.");
+    const c = await conferirGoogle(env, d.passe, lerBiscoito(req, "ida"));
+    const dela = await db.prepare("SELECT id, nome FROM usuarios WHERE google = ?").bind(c.id).first();
+    if (!d.convite) {
+      if (!dela) falha(403, `A conta ${c.email} não tem acesso. Entre com outra conta ou peça um convite.`);
+      return [{ id: dela.id, nome: dela.nome }, await abrirSessao(db, dela.id)];
+    }
+    const u = await convidado();
+    if (dela && dela.id !== u.id) falha(409, `A conta ${c.email} já é de ${dela.nome}.`);
+    const r = await db.prepare("UPDATE usuarios SET google=?, email=?, convite=NULL, convite_ate=NULL WHERE id=? AND convite=?")
+      .bind(c.id, c.email, u.id, await sha(String(d.convite))).run();
     if (!r.meta.changes) falha(404, "Este convite já foi usado.");
+    // Trocou de conta: os aparelhos que estavam abertos saem
     await db.prepare("DELETE FROM sessoes WHERE usuario = ?").bind(u.id).run();
     return [{ id: u.id, nome: u.nome }, await abrirSessao(db, u.id)];
   }
@@ -477,8 +535,9 @@ async function tratar(req, env) {
     }
     case "POST /api/ajustes": await salvarAjustes(db, d); return [{}];
     case "GET /api/acessos":
-      return [(await db.prepare("SELECT id, nome, login, hash IS NOT NULL AS pronto FROM usuarios ORDER BY nome COLLATE NOCASE").all()).results];
+      return [(await db.prepare("SELECT id, nome, email FROM usuarios ORDER BY nome COLLATE NOCASE").all()).results];
     case "POST /api/acessos/convite": {
+      if (!eu.dono) falha(403, "Só o dono do app cria convites.");
       const codigo = sorteio(16);
       const r = await db.prepare("UPDATE usuarios SET convite = ?, convite_ate = ? WHERE id = ?").bind(await sha(codigo), Date.now() + CONVITE_DIAS * 864e5, String(d.id || "")).run();
       if (!r.meta.changes) falha(404, "Acesso não encontrado.");
@@ -494,8 +553,8 @@ export default {
       status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra },
     });
     try {
-      const [corpo, extra] = await tratar(req, env);
-      return responder(corpo, 200, extra);
+      const [corpo, extra, status] = await tratar(req, env);
+      return responder(corpo, status, extra);
     } catch (e) {
       if (e instanceof Erro) return responder({ erro: e.message }, e.codigo);
       console.error(e && e.stack ? e.stack : e);

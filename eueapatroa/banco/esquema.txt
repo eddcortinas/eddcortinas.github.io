@@ -1,10 +1,15 @@
 -- Banco da barbearia (Cloudflare D1). Dinheiro em centavos; horas em minutos desde a meia-noite.
 CREATE TABLE IF NOT EXISTS usuarios (
-  id TEXT PRIMARY KEY, nome TEXT NOT NULL, login TEXT NOT NULL UNIQUE,
-  hash TEXT, sal TEXT, voltas INTEGER,
+  id TEXT PRIMARY KEY, nome TEXT NOT NULL,
+  dono INTEGER NOT NULL DEFAULT 0, -- só o dono cria convites
+  google TEXT, email TEXT, -- conta do Google ligada pelo convite
   convite TEXT, convite_ate INTEGER
 );
+CREATE UNIQUE INDEX IF NOT EXISTS i_usuarios_google ON usuarios (google);
 CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, usuario TEXT NOT NULL, ate INTEGER NOT NULL);
+-- Clientes que entraram com o Google na página de marcar. "id" é o código da conta no Google, que nunca muda.
+CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL, tel TEXT, criado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessoes_cliente (token TEXT PRIMARY KEY, conta TEXT NOT NULL, ate INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tentativas (chave TEXT NOT NULL, em INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS i_tentativas ON tentativas (chave, em);
 CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
@@ -30,11 +35,13 @@ CREATE TABLE IF NOT EXISTS atendimentos (
   itens TEXT NOT NULL DEFAULT '[]', desconto REAL NOT NULL DEFAULT 0, desconto_tipo TEXT NOT NULL DEFAULT '%',
   total INTEGER NOT NULL DEFAULT 0, comissao REAL,
   pagamento TEXT NOT NULL DEFAULT '', obs TEXT NOT NULL DEFAULT '', origem TEXT NOT NULL DEFAULT 'interno',
+  conta TEXT, -- conta do Google de quem marcou pelo link
   conhecido TEXT, lembrado INTEGER,
   versao INTEGER NOT NULL DEFAULT 1, criado INTEGER NOT NULL, mudado INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS i_atend_dia ON atendimentos (data, prof);
 CREATE INDEX IF NOT EXISTS i_atend_cliente ON atendimentos (cliente);
+CREATE INDEX IF NOT EXISTS i_atend_conta ON atendimentos (conta);
 -- O próprio banco recusa dois atendimentos (ou bloqueios) do mesmo profissional no mesmo intervalo,
 -- mesmo com dois pedidos chegando juntos.
 CREATE TRIGGER IF NOT EXISTS sem_choque_novo BEFORE INSERT ON atendimentos

@@ -1,5 +1,5 @@
 /* Entrada, menu e troca de telas */
-import { $, html, por, pedir, ligar, prepararJanela, fecharJanela, avisar, SemLogin } from "./ui.js";
+import { $, html, por, pedir, ligar, prepararJanela, fecharJanela, avisar, copiar, botaoGoogle, voltaDoGoogle, SemLogin } from "./ui.js";
 import { inicio } from "./inicio.js";
 import { agenda } from "./agenda.js";
 import { orcamento, abrirFormulario } from "./orcamento.js";
@@ -49,26 +49,25 @@ async function mostrar(topo = true) {
   }
 }
 
-function telaEntrar() {
+const irAoGoogle = () => { return window.entrarDeTeste("sessao").then(comecar); };
+// O convite fica guardado enquanto a pessoa vai ao Google e volta
+const CONVITE = "patroa-convite";
+const lembrar = (v) => { try { if (v) sessionStorage.setItem(CONVITE, v); else sessionStorage.removeItem(CONVITE); } catch { /* segue sem guardar */ } };
+const lembrado = () => { try { return sessionStorage.getItem(CONVITE) || ""; } catch { return ""; } };
+function telaEntrar(titulo = "Entrar", explica = "No teste, o botão entra direto, sem ir ao Google.", erro = "") {
   app.base = null; vez++;
   fecharJanela();
   $("#menu").hidden = true;
-  por(tela, html`<form id="entrar" class="entrar"><img src="img/logo.webp" alt="" width="800" height="704"><h2>Entrar</h2>
-    <label>Login<input name="login" autocomplete="username" autocapitalize="none" autocorrect="off" required></label>
-    <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
-    <p class="erro" role="alert"></p><button class="go">Entrar</button>
-    <p class="sub">Esqueceu a senha? Peça um convite novo a quem já entra, em Ajustes, Acessos.</p></form>`);
-  acoes = { enviar_entrar: async (d) => { await pedir("/api/entrar", d); await entrou(); } };
+  por(tela, html`<div id="entrar" class="entrar"><img src="img/logo.webp" alt="" width="800" height="704"><h2>${titulo}</h2><p>${explica}</p>
+    <p class="erro" role="alert">${erro}</p><div>${botaoGoogle()}</div><p class="sub">Trocou de conta ou é o seu primeiro acesso? Peça um convite ao dono do app.</p></div>`);
+  acoes = { google: irAoGoogle, copiar: () => copiar(location.href, "Link copiado. Abra no Safari ou no Chrome.") };
 }
-async function telaConvite(codigo) {
+async function telaConvite(convite, erro = "") {
   $("#menu").hidden = true;
   let u;
-  try { u = await pedir(`/api/convite?codigo=${encodeURIComponent(codigo)}`); } catch (e) { history.replaceState(null, "", "#agenda"); await comecar(); avisar(e.message); return; }
-  por(tela, html`<form id="convite" class="entrar"><img src="img/logo.webp" alt="" width="800" height="704"><h2>Oi, ${u.nome}!</h2><p>Crie a sua senha. Depois, entre sempre com o login <b>${u.login}</b>.</p>
-    <input type="hidden" name="login" value="${u.login}" autocomplete="username">
-    <label>Senha nova<input name="senha" type="password" minlength="8" autocomplete="new-password" required></label>
-    <p class="sub">Pelo menos 8 caracteres.</p><p class="erro" role="alert"></p><button class="go">Criar senha e entrar</button></form>`);
-  acoes = { enviar_convite: async (d) => { await pedir("/api/convite", { codigo, senha: d.senha }); history.replaceState(null, "", "#agenda"); await entrou(); } };
+  try { u = await pedir("/api/convite", { convite }); } catch (e) { lembrar(""); history.replaceState(null, "", "#agenda"); await comecar(); avisar(e.message); return; }
+  lembrar(convite);
+  telaEntrar(`Oi, ${u.nome}!`, "Entre com a sua conta do Google. Ela fica ligada ao app, e você entra sempre por ela.", erro);
 }
 async function entrou() {
   await app.recarregarBase();
@@ -78,6 +77,14 @@ async function entrou() {
 async function comecar() {
   const c = /^#convite=([0-9a-z-]+)$/i.exec(location.hash);
   if (c) return telaConvite(c[1]);
+  const { passe, aviso } = voltaDoGoogle(), convite = passe || aviso ? lembrado() : "";
+  if (passe || aviso) {
+    try {
+      if (aviso) throw new Error(aviso);
+      await pedir("/api/google", { passe, convite });
+      lembrar("");
+    } catch (e) { return convite ? telaConvite(convite, e.message) : telaEntrar(undefined, undefined, e.message); }
+  }
   try { await entrou(); } catch (e) {
     if (e instanceof SemLogin) return;
     por(tela, html`<div class="caixa"><p>${e.message}</p><p style="margin-top:12px"><button data-a="denovo">Tentar de novo</button></p></div>`);
@@ -101,7 +108,7 @@ $("#marcar-topo").addEventListener("click", () => { abrirFormulario(null); app.i
 por($("#menu"), [html`<img src="img/logo.webp" alt="" width="800" height="704">`, ...MENU.map(([id, nome, d]) => html`<a href="#${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${nome}</span></a>`)]);
 prepararJanela();
 ligar(tela, () => acoes);
-addEventListener("sem-login", telaEntrar);
+addEventListener("sem-login", () => telaEntrar());
 addEventListener("hashchange", () => { if (/^#convite=/.test(location.hash)) comecar(); else mostrar(); });
 // Voltou para o app: a agenda pode ter mudado no outro aparelho ou pelo link do cliente
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ["inicio", "agenda"].includes(onde()) && !$("#janela").open) mostrar(false); });

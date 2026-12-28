@@ -8,6 +8,9 @@ const guardar = (k, v) => { try { if (v == null) localStorage.removeItem(k); els
 const ler = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const buscar = window.fetch.bind(window);
 let bruto, cookie = ler(COOKIE) || "";
+const resumo = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+// Um cookie por nome: o da equipe e o do cliente
+const porCookie = (c) => { const novo = c.split(";")[0], nome = novo.split("=")[0]; cookie = cookie.split("; ").filter((x) => x && !x.startsWith(`${nome}=`)).concat(novo).join("; "); guardar(COOKIE, cookie); };
 
 /* O pedaço da interface do D1 que o servidor usa */
 class Comando {
@@ -37,12 +40,21 @@ function salvarLogo() {
 
 async function chamar(rota, corpo) {
   const cab = { cookie, "content-type": corpo ? "application/json" : "", origin: "https://teste" };
-  const r = await servidor.fetch({ method: corpo ? "POST" : "GET", url: `https://teste${rota}`, headers: { get: (n) => cab[n.toLowerCase()] || null }, text: async () => corpo }, { BANCO });
+  const r = await servidor.fetch({ method: corpo ? "POST" : "GET", url: `https://teste${rota}`, headers: { get: (n) => cab[n.toLowerCase()] || null }, text: async () => corpo }, { BANCO, GOOGLE_ID: "teste" });
   const c = r.cabecalhos["Set-Cookie"];
-  if (c) { cookie = c.split(";")[0]; guardar(COOKIE, cookie); }
+  if (c) porCookie(c);
   return r;
 }
 window.fetch = (rota, op = {}) => (String(rota).startsWith("/api/") ? chamar(String(rota), op.body) : buscar(rota, op));
+
+// No teste não vai ao Google de verdade: entra com uma conta inventada
+window.entrarDeTeste = async (quem) => {
+  const token = quem === "cliente" ? "e0" : "e1", ate = Date.now() + 30 * 864e5;
+  if (quem === "cliente") bruto.run("INSERT OR IGNORE INTO contas VALUES ('exemplo','Cliente de exemplo','cliente@exemplo.com',NULL,0)");
+  bruto.run(`INSERT OR REPLACE INTO ${quem === "cliente" ? "sessoes_cliente" : "sessoes"} VALUES (?,?,?)`, [await resumo(token), quem === "cliente" ? "exemplo" : "eddu", ate]);
+  porCookie(`${quem}=${token}`);
+  salvarLogo();
+};
 
 async function exemplos() {
   const base = await (await chamar("/api/base")).json(), id = (n) => base.servicos.find((s) => s.nome.startsWith(n));
@@ -83,15 +95,17 @@ async function comecar() {
       for (const c of ["dias", "abre", "fecha", "almoco_de", "almoco_ate"]) bruto.run(`ALTER TABLE profissionais DROP COLUMN ${c}`);
       salvarLogo();
     }
+    if (!bruto.exec("SELECT name FROM pragma_table_info('atendimentos')")[0].values.flat().includes("conta")) {
+      bruto.run("ALTER TABLE atendimentos ADD COLUMN conta TEXT; ALTER TABLE usuarios ADD COLUMN google TEXT; ALTER TABLE usuarios ADD COLUMN email TEXT; ALTER TABLE usuarios ADD COLUMN dono INTEGER NOT NULL DEFAULT 0; UPDATE usuarios SET dono = 1 WHERE id = 'eddu'");
+      bruto.exec(await (await buscar("banco/esquema.txt")).text());
+      salvarLogo();
+    }
     return;
   }
   bruto = new SQL.Database();
   const [esquema, inicio] = await Promise.all(["banco/esquema.txt", "banco/inicio.txt"].map(async (a) => (await buscar(a)).text()));
   bruto.exec(esquema); bruto.exec(inicio);
-  // Já entra como eddu; a senha de teste é para experimentar a tela de entrada
-  const codigo = "teste", h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codigo)))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  bruto.run("UPDATE usuarios SET convite = ?, convite_ate = ? WHERE id = 'eddu'", [h, Date.now() + 1e9]);
-  await chamar("/api/convite", JSON.stringify({ codigo, senha: "teste1234" }));
+  await window.entrarDeTeste("sessao"); // já entra como eddu
   await exemplos();
 }
 
