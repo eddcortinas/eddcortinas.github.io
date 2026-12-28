@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Eu e a Patroa (teste)</title>
+  <meta name="robots" content="noindex">
+  <meta name="claude:search" content="Versão de teste do aplicativo de agenda e orçamento da barbearia Eu e a Patroa. Mostra agenda de dois profissionais, orçamento, clientes, relatório, ajustes e a página onde o cliente marca horário. Usa dados de exemplo guardados só no aparelho. Visual preto e dourado, com a logo da barbearia.">
+  <link rel="icon" href="img/icone-96.png">
+  <link rel="apple-touch-icon" href="img/icone-180.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="troca"><div class="w"><p>Versão de teste, com exemplos. O que você salvar fica só neste aparelho.</p><div class="fila"><button data-ver="equipe" aria-pressed="true">Equipe</button><button data-ver="cliente" aria-pressed="false">Página do cliente</button><button>Recomeçar</button></div></div></div>
+  <header class="topo"><div class="w"><button class="so-equipe" id="abrir-menu" aria-label="Abrir o menu" aria-controls="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><h1><img src="img/nome.webp" id="nome" alt="Eu e a Patroa" width="560" height="169"></h1><button class="go so-equipe" id="marcar-topo">Marcar horário</button></div></header>
+  <div class="poste" aria-hidden="true"></div>
+  <nav class="menu" id="menu" aria-label="Telas" hidden></nav>
+  <div id="fundo" hidden></div>
+  <div id="lugar"><main class="w" id="equipe"><p class="sub">Abrindo...</p></main></div>
+  <dialog id="janela" aria-labelledby="janela-titulo"></dialog>
+  <div id="aviso" role="status" aria-live="polite" hidden></div>
+  <script src="lib/sql-asm.js"></script>
+  <script type="module" src="js/simulador.js"></script>
+</body>
+</html>
