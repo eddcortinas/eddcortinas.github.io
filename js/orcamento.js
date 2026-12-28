@@ -2191,7 +2191,7 @@ formAcesso.addEventListener("submit", async (e) => {
   if (!nome) return avisoAcessos("Escreva o nome da pessoa.");
   if (!papel) return avisoAcessos("Escolha a função: vendedor, financeiro ou instalador.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return avisoAcessos("Digite um e-mail válido.");
-  if (senha.length < 6) return avisoAcessos("A senha precisa ter pelo menos 6 caracteres.");
+  if (senha.length < 10) return avisoAcessos("A senha precisa ter pelo menos 10 caracteres.");
   const botao = formAcesso.querySelector("button");
   botao.disabled = true;
   const res = await api("POST", "/usuarios", { email, senha, nome, papel }).catch(() => ({ ok: false, erro: "Sem conexão com o servidor." }));

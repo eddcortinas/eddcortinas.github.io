@@ -37,6 +37,11 @@ O repositório é público: por isso as chaves **não** estão aqui (`__COPIAR_D
   O servidor confere a função em cada pedido (ver `PAPEIS` no código). Acesso antigo, sem `papel`, vale como vendedor.
   **Publicar o worker antes do site:** com o worker antigo, todo acesso novo funciona como vendedor (o gerador avisa).
 
+- **Login mais protegido (28/12/2026):** depois de 8 senhas erradas para o mesmo login (ou 30 no total) no mesmo aparelho ou
+  internet, o servidor responde 429 e espera 15 minutos. O bloqueio fica no KV em `bloq:<código>` e some sozinho.
+  Senhas passam a usar 100 mil voltas (campo `voltas` em `u:<email>`): as antigas continuam valendo e são regravadas
+  quando a pessoa entra. **Depois disso, não voltar para um worker anterior:** ele não leria as senhas regravadas.
+  Senha nova precisa de 10 caracteres. `ADMIN.voltas` = 10000 enquanto o `hash` do administrador for o atual.
 - Em 12/12/2026 o worker no ar ainda era o de 14/10/2026 (contador simples `cfg:numero`, sem `dt`, `pr` nem `/financeiro`).
 
 ## Publicar só o Financeiro (quando o worker no ar ainda é o antigo)
