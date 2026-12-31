@@ -6,12 +6,27 @@
    contas a pagar e a receber), sempre com datas perto de hoje, para o painel e o Financeiro
    terem números para mostrar. Para voltar aos dados de exemplo: abra a página com ?reiniciar
    no endereço (ex.: .../orcamento.html?reiniciar).
-   Login da demonstração: demo / demo (administrador).
+   Login da demonstração: demo / demo (administrador). Os outros administradores estão em ADMINS, logo abaixo.
    ========================================================= */
 (() => {
   const CHAVE = "cerinstala-demo-servidor";
   const VERSAO_DADOS = 6;
   const ADMIN = { usuario: "demo", senha: "demo" };
+  // Administradores da C&R nesta prévia. Este arquivo é público: aqui fica só o código gerado da senha (PBKDF2),
+  // nunca a senha escrita. Não é proteção de servidor: os dados ficam no aparelho de quem usa.
+  const VOLTAS = 600000;
+  const ADMINS = [
+    ADMIN,
+    { usuario: "rayane", nome: "Rayane", codigo: "1545e8a5509cff7e4ef2ebfa56fdc8c6228efabb205bee2b4c42fce455790859" },
+    { usuario: "junior", nome: "Junior", codigo: "bb84e9df1fc60479a175268da9a62374de5b4c8483764dc7a3c1bd6285585d00" },
+  ];
+  async function codigoDaSenha(usuario, senha) {
+    const te = new TextEncoder();
+    const chave = await crypto.subtle.importKey("raw", te.encode(senha), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: te.encode(`cerinstala:${usuario}`), iterations: VOLTAS }, chave, 256);
+    return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  const adminDe = (u) => ADMINS.find((a) => a.usuario === u);
 
   // ?reiniciar no endereço: apaga tudo da demonstração neste aparelho e volta aos dados de exemplo
   if (/[?&]reiniciar\b/.test(location.search)) {
@@ -258,7 +273,8 @@
   function quemE(acesso) {
     const m = /^demo:(.+)$/.exec(acesso || "");
     if (!m) return null;
-    if (m[1] === ADMIN.usuario) return { u: ADMIN.usuario, adm: true };
+    const adm = adminDe(m[1]);
+    if (adm) return { u: adm.usuario, adm: true, nome: adm.nome || "" };
     const reg = banco.usuarios[m[1]];
     return reg && reg.ativo ? { u: m[1], adm: false, papel: papelValido(reg.papel), nome: reg.nome || "" } : null;
   }
@@ -273,7 +289,8 @@
       const usuario = String(dados.usuario || "").trim().toLowerCase();
       const senha = String(dados.senha || "").trim();
       if (!usuario || !senha) return [400, { erro: "Informe login e senha." }];
-      if (usuario === ADMIN.usuario && senha === ADMIN.senha) return [200, { acesso: `demo:${usuario}`, usuario, adm: true, papel: "admin", nome: "" }];
+      const adm = adminDe(usuario);
+      if (adm && (adm.codigo ? dados.codigo === adm.codigo : senha === adm.senha)) return [200, { acesso: `demo:${usuario}`, usuario, adm: true, papel: "admin", nome: adm.nome || "" }];
       const reg = banco.usuarios[usuario];
       if (!reg || reg.senha !== senha) return [401, { erro: "Login ou senha incorretos." }];
       if (!reg.ativo) return [403, { erro: "Seu acesso está bloqueado. Fale com o administrador." }];
@@ -482,6 +499,11 @@
     async pedir(metodo, rota, corpo, acesso) {
       await new Promise((ok) => setTimeout(ok, 60)); // um pouco de espera, como num servidor
       let status, dados;
+      if (rota === "/login" && corpo) {
+        const u = String(corpo.usuario || "").trim().toLowerCase();
+        const adm = adminDe(u);
+        corpo = { usuario: corpo.usuario, senha: corpo.senha, codigo: adm && adm.codigo ? await codigoDaSenha(u, String(corpo.senha || "").trim()) : "" };
+      }
       try { [status, dados] = tratar(metodo, rota, corpo ? JSON.parse(JSON.stringify(corpo)) : {}, acesso); }
       catch (e) { console.error(e); status = 500; dados = { erro: "Erro na demonstração. Tente de novo." }; }
       return { ...dados, ok: status >= 200 && status < 300, status };
