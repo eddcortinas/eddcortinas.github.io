@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Página interna: não aparece no Google e não tem link no site -->
+  <meta name="robots" content="noindex, nofollow">
+  <title>Gerador de orçamento | C&amp;R Serviços em Cortinas</title>
+  <link rel="icon" href="img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/favicon-180.png">
+  <!-- Recibos guardados no documento e aba Financeiro do painel -->
+  <link rel="stylesheet" href="css/financeiro.css?v=6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/orcamento.css?v=46">
+</head>
+<body class="bloqueado">
+  <!-- Ícones do sistema (usados com <use href="#i-...">) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-recolher" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15.5 9.5L13 12l2.5 2.5"/></symbol>
+    <symbol id="i-painel" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+    <symbol id="i-gerador" viewBox="0 0 24 24"><path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3v6h6M12 18v-6M9 15h6"/></symbol>
+    <symbol id="i-lista" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6M9 18h3.5"/></symbol>
+    <symbol id="i-clientes" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-producao" viewBox="0 0 24 24"><path d="M2 21h20"/><path d="M4 21V11l5 3v-3l5 3V7l6-3v17"/><path d="M8 17.5h1M13 17.5h1"/></symbol>
+    <symbol id="i-instalacao" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8.5 14.5l2.2 2.2 4.8-4.8"/></symbol>
+    <symbol id="i-financeiro" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
+    <symbol id="i-receber" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-7 7M8.5 10v5.5H14"/></symbol>
+    <symbol id="i-pagar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M10 8.5h5.5V14"/></symbol>
+    <symbol id="i-banco" viewBox="0 0 24 24"><path d="M3 9.5L12 4l9 5.5"/><path d="M5 10v7.5M9.5 10v7.5M14.5 10v7.5M19 10v7.5M3 20.5h18"/></symbol>
+    <symbol id="i-relatorio" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8.5 17v-3.5M12 17V8.5M15.5 17v-5.5"/></symbol>
+    <symbol id="i-recibo" viewBox="0 0 24 24"><path d="M5 2.5v19l2.33-1.5 2.34 1.5L12 20l2.33 1.5 2.34-1.5L19 21.5v-19l-2.33 1.5-2.34-1.5L12 4l-2.33-1.5L7.33 4z"/><path d="M9 9h6M9 13h6"/></symbol>
+    <symbol id="i-acessos" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-sair" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-atualizar" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5v5h-5"/></symbol>
+    <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20.5h14"/></symbol>
+    <symbol id="i-tabela" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></symbol>
+    <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-5M12.5 17V8M17 17v-8"/></symbol>
+    <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-pedido" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 13l2 2 4-4"/></symbol>
+    <symbol id="i-orcamento" viewBox="0 0 24 24"><path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-subiu" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-desceu" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  </svg>
+
+  <!-- Login: a página só abre depois de entrar -->
+  <section class="login" id="login">
+    <form class="login__caixa" id="form-login" novalidate>
+      <img src="img/logo-cer.png" alt="C&amp;R Serviços em Cortinas" class="login__logo">
+      <h1>Gerador de orçamento</h1>
+      <label>Login ou e-mail<input name="usuario" autocomplete="username" autocapitalize="none" required></label>
+      <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
+      <label class="login__lembrar"><input type="checkbox" name="lembrar" checked> Lembrar neste aparelho</label>
+      <p class="erro" id="login-erro" role="alert" hidden></p>
+      <button type="submit" class="btn btn--primario">Entrar</button>
+    </form>
+  </section>
+
+  <div class="app" id="app">
+    <!-- Menu lateral claro com a logo (no celular abre por cima, pelo botão do topo) -->
+    <nav class="menu" id="menu-lateral" aria-label="Menu do gerador">
+      <!-- Clicar na logo volta para o Painel -->
+      <button type="button" class="menu__marca" data-ir="painel" title="Voltar para o Painel"><img src="img/logo-cer.png" alt="C&amp;R Serviços em Cortinas: voltar para o Painel" class="menu__logo"></button>
+      <p class="menu__grupo" data-papeis="vendedor">Vendas</p>
+      <button type="button" class="menu__item" data-tela="painel" data-papeis="vendedor" title="Painel"><svg class="ico"><use href="#i-painel"/></svg><span>Painel</span></button>
+      <button type="button" class="menu__item" data-tela="orcamento" data-papeis="vendedor" title="Gerador"><svg class="ico"><use href="#i-gerador"/></svg><span>Gerador</span></button>
+      <button type="button" class="menu__item" data-tela="lista" data-papeis="vendedor" id="abrir-lista" title="Orçamentos"><svg class="ico"><use href="#i-lista"/></svg><span>Orçamentos</span></button>
+      <button type="button" class="menu__item" data-tela="clientes" data-papeis="vendedor" title="Clientes"><svg class="ico"><use href="#i-clientes"/></svg><span>Clientes</span></button>
+      <p class="menu__grupo">Operação</p>
+      <button type="button" class="menu__item" data-tela="producao" data-papeis="vendedor" title="Produção"><svg class="ico"><use href="#i-producao"/></svg><span>Produção</span></button>
+      <button type="button" class="menu__item" data-tela="instalacao" data-papeis="instalador" title="Instalação"><svg class="ico"><use href="#i-instalacao"/></svg><span>Instalação</span></button>
+      <button type="button" class="menu__item" data-tela="recibo" data-papeis="vendedor financeiro" title="Recibo"><svg class="ico"><use href="#i-recibo"/></svg><span>Recibo</span></button>
+      <!-- Financeiro: aparece quando a aba Financeiro do painel existe (js/financeiro.js). Um item só, que abre a
+           tela principal dela (Importar extrato e Relatório abrem de dentro, com "Voltar ao Financeiro") -->
+      <button type="button" class="menu__item" data-tela="financeiro" data-parte="resumo" data-papeis="financeiro" title="Financeiro" hidden><svg class="ico"><use href="#i-financeiro"/></svg><span>Financeiro</span></button>
+      <div class="menu__rodape">
+        <button type="button" class="menu__item" id="abrir-acessos" title="Acessos" hidden><svg class="ico"><use href="#i-acessos"/></svg><span>Acessos</span></button>
+        <div class="menu__usuario">
+          <span class="avatar" data-iniciais aria-hidden="true"></span>
+          <span class="menu__quem"><strong class="usuario-nome"></strong><small class="usuario-papel"></small></span>
+        </div>
+        <button type="button" class="menu__item menu__sair" id="sair" title="Sair"><svg class="ico"><use href="#i-sair"/></svg><span>Sair</span></button>
+      </div>
+    </nav>
+    <!-- Fundo escuro atrás do menu aberto no celular (tocar fecha o menu) -->
+    <div class="menu__fundo" id="menu-fundo" hidden></div>
+
+    <!-- Barra do topo: menu, nome da tela e novo orçamento -->
+    <header class="topo">
+      <button type="button" class="topo__menu" id="abrir-menu" aria-label="Abrir o menu" aria-controls="menu-lateral" aria-expanded="false">
+        <svg class="ico ico--celular"><use href="#i-menu"/></svg><svg class="ico ico--pc"><use href="#i-recolher"/></svg>
+      </button>
+      <button type="button" class="topo__marca" data-ir="painel" title="Voltar para o Painel"><img src="img/logo-cer.png" alt="C&amp;R Serviços em Cortinas: voltar para o Painel" class="topo__logo"></button>
+      <p class="topo__titulo" id="topo-titulo">Painel</p>
+      <div class="topo__acoes">
+        <button type="button" class="btn btn--primario topo__novo" id="novo-topo" data-papeis="vendedor"><svg class="ico"><use href="#i-mais"/></svg><span>Novo orçamento</span></button>
+      </div>
+    </header>
+
+    <main class="pagina">
+      <!-- ========== Painel: saudação, números do mês, gráfico do ano e produção ========== -->
+      <section class="tela tela--painel" id="tela-painel" data-tela-corpo="painel" aria-labelledby="painel-ola">
+        <header class="painel__cabeca">
+          <div class="painel__saudacao">
+            <p class="olho" id="painel-data"></p>
+            <h1 id="painel-ola">Olá!</h1>
+            <p class="painel__resumo" id="painel-resumo"></p>
+          </div>
+          <div class="painel__controles">
+            <!-- Abas: qualquer outra (ex.: Financeiro) entra com um botão data-aba e uma section data-painel-aba -->
+            <div class="abas" data-papeis="vendedor" role="tablist" aria-label="Partes do painel">
+              <button type="button" class="aba" role="tab" id="aba-comercial" aria-controls="painel-comercial" aria-selected="true" data-aba="comercial">Comercial</button>
+              <button type="button" class="aba" role="tab" id="aba-producao" aria-controls="painel-producao" aria-selected="false" data-aba="producao">Produção</button>
+              <button type="button" class="aba" role="tab" id="aba-instalacao" data-papeis="" aria-controls="painel-instalacao" aria-selected="false" data-aba="instalacao">Instalação</button>
+              <button type="button" class="aba" role="tab" id="aba-financeiro" data-papeis="" aria-controls="painel-financeiro" aria-selected="false" data-aba="financeiro" hidden>Financeiro</button>
+            </div>
+            <div class="painel__filtros">
+              <label class="painel__filtro" id="campo-painel-mes"><span>Mês</span><select id="painel-mes"></select></label>
+              <label class="painel__filtro" id="campo-painel-dono" hidden><span>Feito por</span><select id="painel-dono"></select></label>
+              <button type="button" class="botao-icone" id="painel-atualizar" aria-label="Atualizar os números" title="Atualizar"><svg class="ico"><use href="#i-atualizar"/></svg></button>
+            </div>
+          </div>
+        </header>
+        <p class="erro painel__msg" id="painel-msg" role="status" hidden></p>
+
+        <section class="painel__aba" id="painel-comercial" data-painel-aba="comercial" role="tabpanel" aria-labelledby="aba-comercial">
+          <!-- Cartões do mês: clicar abre a lista dos documentos daquele mês logo abaixo -->
+          <div class="kpis kpis--mes">
+            <button type="button" class="kpi kpi--mes kpi--pedidos" data-lista="ped" aria-expanded="false" aria-controls="lista-mes">
+              <span class="kpi__icone"><svg class="ico"><use href="#i-pedido"/></svg></span>
+              <span class="kpi__nome">Pedidos</span>
+              <span class="kpi__ver"><span class="kpi__ver-texto">Ver lista</span><svg class="ico"><use href="#i-seta"/></svg></span>
+              <strong class="kpi__valor" id="kpi-ped-valor">-</strong>
+              <span class="kpi__sub"><span id="kpi-ped-qtd">-</span><span class="variacao" id="kpi-ped-var"></span></span>
+            </button>
+            <button type="button" class="kpi kpi--mes kpi--orcamentos" data-lista="orc" aria-expanded="false" aria-controls="lista-mes">
+              <span class="kpi__icone"><svg class="ico"><use href="#i-orcamento"/></svg></span>
+              <span class="kpi__nome">Orçamentos</span>
+              <span class="kpi__ver"><span class="kpi__ver-texto">Ver lista</span><svg class="ico"><use href="#i-seta"/></svg></span>
+              <strong class="kpi__valor" id="kpi-orc-valor">-</strong>
+              <span class="kpi__sub"><span id="kpi-orc-qtd">-</span><span class="variacao" id="kpi-orc-var"></span></span>
+            </button>
+            <button type="button" class="kpi kpi--mes kpi--convertidos" data-lista="conv" aria-expanded="false" aria-controls="lista-mes">
+              <span class="kpi__icone kpi__anel" id="kpi-conv-anel"></span>
+              <span class="kpi__nome">Convertidos</span>
+              <span class="kpi__ver"><span class="kpi__ver-texto">Ver lista</span><svg class="ico"><use href="#i-seta"/></svg></span>
+              <strong class="kpi__valor" id="kpi-conv-qtd">-</strong>
+              <span class="kpi__sub" id="kpi-conv-sub">Orçamentos aprovados</span>
+            </button>
+          </div>
+
+          <!-- Pedidos, orçamentos ou convertidos do mês (abre pelos cartões) -->
+          <section class="cartao lista-mes" id="lista-mes" aria-labelledby="lista-mes-titulo" hidden>
+            <div class="lista-mes__topo">
+              <div>
+                <p class="olho" id="lista-mes-olho"></p>
+                <h2 id="lista-mes-titulo">Pedidos do mês</h2>
+                <p class="dica" id="lista-mes-resumo"></p>
+              </div>
+              <button type="button" class="botao-icone botao-icone--leve" id="lista-mes-fechar" aria-label="Fechar a lista" title="Fechar"><svg class="ico"><use href="#i-fechar"/></svg></button>
+            </div>
+            <div class="chips" role="group" aria-label="Mostrar na lista">
+              <button type="button" class="chip" data-lista-tipo="ped" aria-pressed="true">Pedidos <b></b></button>
+              <button type="button" class="chip" data-lista-tipo="orc" aria-pressed="false">Orçamentos <b></b></button>
+              <button type="button" class="chip" data-lista-tipo="conv" aria-pressed="false">Convertidos <b></b></button>
+            </div>
+            <ul class="docs docs--mes" id="lista-mes-itens"></ul>
+            <button type="button" class="link-botao lista-mes__todos" id="lista-mes-todos">Ver em Orçamentos</button>
+          </section>
+
+          <section class="cartao grafico" aria-labelledby="grafico-titulo">
+            <div class="grafico__topo">
+              <div>
+                <h2 id="grafico-titulo">Pedidos e orçamentos do ano</h2>
+                <p class="dica grafico__sub">Clique ou toque num mês para ver os números dele nos cartões.</p>
+              </div>
+              <div class="grafico__acoes">
+                <button type="button" class="botao-icone botao-icone--texto" id="grafico-alternar" aria-pressed="false"><svg class="ico"><use href="#i-tabela"/></svg><span>Ver tabela</span></button>
+                <button type="button" class="botao-icone" id="grafico-baixar" aria-label="Baixar o gráfico (imagem)" title="Baixar o gráfico"><svg class="ico"><use href="#i-baixar"/></svg></button>
+              </div>
+            </div>
+            <ul class="legenda" aria-label="Legenda">
+              <li><i class="legenda__cor legenda__cor--orcamentos"></i>Orçamentos</li>
+              <li><i class="legenda__cor legenda__cor--convertidos"></i>Convertidos (parte dos orçamentos)</li>
+              <li><i class="legenda__cor legenda__cor--pedidos"></i>Pedidos</li>
+            </ul>
+            <div class="grafico__area" id="grafico-area"></div>
+            <div class="grafico__tabela" id="grafico-tabela" hidden></div>
+            <p class="dica grafico__dica">Convertidos são os orçamentos que viraram pedido (trocou o tipo para Pedido) ou que estão com status Aprovado, Em produção, Pronto ou Entregue: a parte escura da coluna azul. O pedido convertido conta no mês do orçamento.</p>
+          </section>
+
+          <div class="painel__linha">
+            <section class="cartao ultimos" aria-labelledby="ultimos-titulo">
+              <div class="cartao__topo">
+                <h2 id="ultimos-titulo">Últimos orçamentos e pedidos</h2>
+                <button type="button" class="link-botao" data-ir="lista">Ver todos</button>
+              </div>
+              <ul class="docs" id="ultimos"></ul>
+            </section>
+            <section class="cartao cartao--agora" data-papeis="vendedor" aria-labelledby="agora-titulo">
+              <div class="cartao__topo">
+                <h2 id="agora-titulo">Produção agora</h2>
+                <button type="button" class="link-botao" data-ir="producao">Abrir</button>
+              </div>
+              <ul class="agora" id="producao-agora"></ul>
+            </section>
+          </div>
+        </section>
+
+        <section class="painel__aba" id="painel-producao" data-painel-aba="producao" role="tabpanel" aria-labelledby="aba-producao" hidden>
+          <div id="producao-etapas">
+            <div class="producao__barra" id="producao-barra"></div>
+            <div class="kpis kpis--etapas" id="kpis-producao"></div>
+            <div class="quadro" id="quadro-producao"></div>
+            <section class="cartao producao__geral" id="producao-geral" aria-label="Visão geral por mês" hidden></section>
+          </div>
+          <p class="dica so-vendedor">Aqui você acompanha os seus pedidos: em que etapa cada um está, quando fica pronto e o dia da instalação. Os atrasados ficam em vermelho.</p>
+          <p class="dica" data-papeis="">Escolha o mês no alto (pela data do pedido) ou "Todos os meses" para ver tudo junto, com a visão geral por mês. O relatório baixa o que estiver escolhido. Mude o status de cada pedido aqui ou em "Orçamentos". Pedido novo, ainda "Em aberto", aparece em "A produzir". Em "A produzir" e "Em produção", escolha a data em que o pedido fica pronto: os atrasados ficam em vermelho. Ao passar para "Pronto", a data de hoje entra sozinha em "Ficou pronto em" (dá para trocar). A agenda das instalações fica na aba Instalação. No celular, toque na etapa e no pedido para abrir.</p>
+        </section>
+
+        <!-- Aba Instalação: calendário, rotas, montagens sem pedido e relatório (js/painel.js) -->
+        <section class="painel__aba" id="painel-instalacao" data-painel-aba="instalacao" role="tabpanel" aria-labelledby="aba-instalacao" hidden>
+          <p class="producao__texto instalacao__texto">Toque num dia do calendário para ver as rotas da manhã e da tarde. Em cada pedido, escolha dia, período e montador e toque em Salvar. Montagem sem pedido: só o nome do cliente.</p>
+          <!-- Calendário e o dia escolhido ficam no alto -->
+          <div class="instalacao instalacao--topo" id="topo-instalacao"></div>
+          <div class="rota-saida" id="rota-saida"></div>
+          <div class="kpis kpis--etapas" id="kpis-instalacao"></div>
+          <div class="instalacao" id="agenda-instalacao"></div>
+          <p class="dica">Toque num dia do calendário para ver as rotas da manhã e da tarde, na ordem de visita a partir da saída da rota. Em cada pedido, escolha o dia, o período e o montador e toque em Salvar. Quem tem horário certo ganha uma prioridade (1º, 2º...) e vai primeiro. "Montagem sem pedido" serve para montagens sem orçamento: só o nome do cliente já basta. Em "Possíveis rotas dos dias", marque os clientes que já combinou e agende todos de uma vez. O relatório mostra o dia, a semana ou o mês, de todos ou de um cliente ou montador. No celular, toque no pedido para abrir.</p>
+        </section>
+
+        <!-- Aba Financeiro: desenhada por js/financeiro.js (window.painelAbas.financeiro) -->
+        <section class="painel__aba" id="painel-financeiro" data-painel-aba="financeiro" role="tabpanel" aria-labelledby="aba-financeiro" hidden></section>
+      </section>
+
+      <!-- ========== Gerador (formulário do orçamento) ========== -->
+      <section class="tela" id="tela-orcamento" data-tela-corpo="orcamento" aria-labelledby="titulo-orcamento" hidden>
+        <div class="tela__cabeca">
+          <div>
+            <h1 id="titulo-orcamento">Gerador de orçamento</h1>
+            <p class="dica">Preencha e baixe o PDF com a sua logo. Ao baixar o PDF, ele já fica salvo em "Meus orçamentos".</p>
+          </div>
+        </div>
+        <form id="orc" novalidate>
+          <!-- Dados do orçamento -->
+          <section class="bloco">
+            <h2>Documento</h2>
+            <div class="grade grade--4">
+              <label>Tipo de documento
+                <select name="tipo">
+                  <option>Orçamento</option>
+                  <option>Pedido</option>
+                </select>
+              </label>
+              <label class="opcao-pdf"><input type="checkbox" name="ocultarMedidas"> Ocultar medidas no PDF</label>
+              <label class="col-2">Vendedor<input name="vendedor" value="Ana Souza"></label>
+            </div>
+            <div class="grade grade--4">
+              <label>Nº<input name="numero" required></label>
+              <label>Data<input type="date" name="data" required></label>
+              <label id="campo-validade">Válido até<input type="date" name="validade"></label>
+              <label>Previsão de entrega<input type="date" name="previsao"></label>
+            </div>
+            <!-- Pedido que veio de um orçamento: o nº do orçamento fica guardado e conta como convertido no painel -->
+            <div class="grade grade--4" id="campo-origem" hidden>
+              <label class="col-2">Veio do orçamento nº<input name="orcamentoOrigem" placeholder="Ex.: ORC 12/26-005" maxlength="20" autocomplete="off"></label>
+            </div>
+            <!-- "1" = previsão calculada sozinha pelos prazos dos itens; vira "" se você mudar a data na mão -->
+            <input type="hidden" name="previsaoAuto" value="1">
+            <!-- Identificação deste orçamento no servidor (vazio = ainda não foi salvo lá) -->
+            <input type="hidden" name="idServidor" value="">
+            <input type="hidden" name="clienteSalvo" value="">
+            <input type="hidden" name="numeroSalvo" value="">
+            <!-- Tipo com que foi salvo pela última vez e dia em que o orçamento virou pedido -->
+            <input type="hidden" name="tipoSalvo" value="">
+            <input type="hidden" name="convertidoEm" value="">
+            <p class="dica" id="dica-prazo"></p>
+          </section>
+
+          <!-- Cliente -->
+          <section class="bloco">
+            <h2>Cliente</h2>
+            <!-- Cadastro de clientes: vem dos orçamentos e pedidos já salvos. Escolher um preenche os campos abaixo -->
+            <div class="busca-cliente">
+              <label for="busca-cliente">Buscar cliente já cadastrado</label>
+              <input type="search" id="busca-cliente" placeholder="Digite o nome ou o bairro do cliente" autocomplete="off"
+                role="combobox" aria-controls="lista-clientes" aria-expanded="false" aria-autocomplete="list">
+              <ul class="busca-cliente__lista" id="lista-clientes" role="listbox" hidden></ul>
+              <p class="dica" id="dica-cliente">Cliente novo? É só preencher os campos abaixo. Ao salvar, ele entra no cadastro.</p>
+            </div>
+            <div class="grade grade--3">
+              <label class="col-2">Nome / Razão social<input name="cliente" required></label>
+              <label>CPF / CNPJ<input name="documento"></label>
+              <label class="col-2">Endereço<input name="endereco"></label>
+              <label>Bairro<input name="bairro"></label>
+              <label>Cidade<input name="cidade" value="Fortaleza"></label>
+              <label>CEP<input name="cep" inputmode="numeric" maxlength="9"></label>
+              <label>Telefone<input name="telefone" inputmode="numeric" maxlength="16"></label>
+            </div>
+          </section>
+
+          <!-- Itens -->
+          <section class="bloco">
+            <div class="bloco__titulo">
+              <h2>Itens</h2>
+              <span class="dica">Medidas em metros (2,50), centímetros (250) ou milímetros (2500).</span>
+            </div>
+            <div id="itens"></div>
+            <p class="aviso-precos" id="aviso-precos" hidden>
+              <span id="aviso-precos-texto"></span>
+              <button type="button" class="btn btn--linha" id="usar-precos-atuais">Usar os preços de hoje</button>
+            </p>
+            <div class="itens__botoes">
+              <button type="button" class="btn btn--linha" id="add-item">+ Adicionar item</button>
+              <button type="button" class="btn btn--linha" id="add-avulso">+ Item avulso (nome e valor)</button>
+            </div>
+          </section>
+
+          <!-- Totais e observações -->
+          <section class="bloco">
+            <h2>Totais e observações</h2>
+            <div class="grade grade--3">
+              <label>Frete (R$)<input name="frete" inputmode="decimal" placeholder="0,00"></label>
+              <label>Desconto (aparece no PDF)
+                <span class="campo-unidade">
+                  <input name="desconto" inputmode="decimal" placeholder="0">
+                  <select name="descontoTipo" aria-label="Desconto em reais ou porcentagem">
+                    <option value="%">%</option>
+                    <option value="R$">R$</option>
+                  </select>
+                </span>
+              </label>
+              <label>Ajuste interno (%)<input name="descontoPct" maxlength="6" autocomplete="off" inputmode="text" placeholder="-10 ou +10"></label>
+            </div>
+            <!-- Ajuste interno já aplicado (fator, ex.: "1.1" = +10%). Fica guardado no orçamento e não é aplicado de novo -->
+            <input type="hidden" name="ajusteFator" value="">
+            <p class="dica" id="dica-ajuste"><span id="dica-ajuste-texto">O ajuste interno entra no preço de cada item e não aparece no PDF. Use -10 para baixar 10% ou +10 para aumentar 10%.</span>
+              <button type="button" class="link-ajuste" id="tirar-ajuste" hidden>Tirar ajuste</button></p>
+            <label>Forma de pagamento (aparece no PDF)<textarea name="pagamento" rows="2" placeholder="Ex.: 50% de entrada e 50% na instalação."></textarea></label>
+            <!-- "1" = texto calculado sozinho pelo total; vira "" se você editar. Apagou tudo: volta ao automático -->
+            <input type="hidden" name="pagamentoAuto" value="1">
+            <p class="dica" id="dica-pagamento"></p>
+            <label>Observações<textarea name="obs" rows="2" placeholder="Ex.: tecido e cor a confirmar na visita."></textarea></label>
+            <label>Considerações gerais (uma por linha)<textarea name="consideracoes" rows="7"></textarea></label>
+            <label>Fotos do ambiente (opcional, até 2)<input type="file" name="fotos" accept="image/*" multiple></label>
+
+            <div class="resumo" aria-live="polite">
+              <div><span>Subtotal</span><strong id="r-subtotal">R$ 0,00</strong></div>
+              <div><span>Frete</span><strong id="r-frete">R$ 0,00</strong></div>
+              <div><span id="r-desconto-rotulo">Desconto</span><strong id="r-desconto">R$ 0,00</strong></div>
+              <div class="resumo__total"><span>Total</span><strong id="r-total">R$ 0,00</strong></div>
+            </div>
+
+            <!-- Margem: só para você, não vai no PDF. Custos estimados pela tabela ou escritos em cada item -->
+            <!-- Fica fechada: abre só passando o mouse em cima ou tocando no botão, para o cliente não ver na tela -->
+            <div class="margem" id="margem" data-papeis="" hidden>
+              <button type="button" class="margem__abrir" id="margem-abrir" aria-expanded="false" aria-controls="margem-conteudo">
+                <span class="margem__titulo">Margem</span>
+                <span class="margem__estado"><span class="margem__fechada">passe o mouse ou toque para ver</span><span class="margem__aberta">só para você, não vai no PDF · toque para esconder</span></span>
+              </button>
+              <div class="margem__conteudo" id="margem-conteudo">
+              <div class="margem__numeros" aria-live="polite">
+                <div><span>Custo</span><strong id="m-custo">R$ 0,00</strong></div>
+                <div><span>Sobra</span><strong id="m-sobra">R$ 0,00</strong></div>
+                <div><span>Margem</span><strong id="m-pct">0%</strong></div>
+                <div class="margem__desconto"><span>Desconto máximo</span><strong id="m-desconto">0%</strong><small id="m-desconto-valor"></small></div>
+              </div>
+              <div class="grade grade--3 margem__campos">
+                <label>Fornecedor <small>tabela de custo</small><select name="fornecedor"></select></label>
+                <label>Outros custos (R$) <small>instalação, costura, frete</small><input name="outrosCustos" inputmode="decimal" placeholder="0,00"></label>
+                <label>Margem mínima (%) <small>vale para todos os orçamentos</small><input id="margem-minima" inputmode="decimal" maxlength="5" autocomplete="off"></label>
+              </div>
+              <p class="dica" id="dica-margem"></p>
+              </div>
+            </div>
+          </section>
+
+
+          <!-- Nota fiscal (NF-e): prévia com o cliente e os itens acima; o servidor da nota assina e manda para a Sefaz -->
+          <section class="bloco nota" id="bloco-nota">
+            <div class="bloco__titulo">
+              <h2>Nota fiscal <span class="nota__selo" id="nota-selo">TESTE</span></h2>
+              <span class="dica">Usa o cliente e os itens lá de cima. Abre uma prévia para conferir antes de mandar para a Sefaz.</span>
+            </div>
+            <input type="hidden" name="notasFiscais">
+            <ul class="nota__lista" id="nota-lista"></ul>
+            <div class="recibo__acoes nota__acoes">
+              <button type="button" class="btn btn--linha" id="abrir-fiscal">Cadastro fiscal</button>
+              <button type="button" class="btn btn--primario" id="abrir-nota">Emitir nota</button>
+            </div>
+          </section>
+
+          <p class="erro" id="erro" role="alert" hidden></p>
+
+          <div class="acoes">
+            <button type="button" class="btn btn--linha" id="novo">Novo orçamento</button>
+            <button type="button" class="btn btn--linha" id="salvar">Salvar</button>
+            <button type="button" class="btn btn--linha" id="ir-recibo" title="Faz o recibo deste documento na tela Recibo">Recibo</button>
+            <button type="submit" class="btn btn--primario">Baixar PDF</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ========== Recibo: escolhe o orçamento ou pedido aqui mesmo, sem abrir o gerador ========== -->
+      <section class="tela" id="tela-recibo" data-tela-corpo="recibo" aria-labelledby="titulo-recibo" hidden>
+        <div class="tela__cabeca">
+          <div>
+            <h1 id="titulo-recibo">Recibo</h1>
+            <p class="dica">Escolha o orçamento ou pedido e faça o recibo aqui, sem abrir o orçamento completo.</p>
+          </div>
+        </div>
+        <p class="erro recibo-tela__msg" id="recibo-msg" role="status" hidden></p>
+
+        <!-- Passo 1: de qual documento é o recibo -->
+        <div class="cartao recibo-escolha" id="recibo-escolha">
+          <h2>De qual orçamento ou pedido é o recibo?</h2>
+          <button type="button" class="recibo-atual" id="recibo-usar-atual" hidden></button>
+          <div class="recibo-escolha__filtros">
+            <input type="search" id="recibo-busca" class="campo-busca" placeholder="Buscar por cliente, nº ou bairro" autocomplete="off" aria-label="Buscar orçamento ou pedido">
+            <select id="recibo-filtro-tipo" aria-label="Filtrar por tipo de documento">
+              <option value="">Pedidos e orçamentos</option>
+              <option value="Pedido">Só pedidos</option>
+              <option value="Orçamento">Só orçamentos</option>
+            </select>
+          </div>
+          <p class="erro" id="recibo-lista-msg" role="status" hidden></p>
+          <ul class="salvos__lista recibo-docs" id="recibo-docs"></ul>
+          <p class="dica recibo-escolha__avulso" data-papeis="vendedor">Recibo sem orçamento (serviço avulso)? <button type="button" class="link-botao" id="recibo-avulso">Fazer recibo avulso</button></p>
+        </div>
+
+        <!-- Passo 2: documento escolhido e o recibo dele -->
+        <div class="recibo-escolhido" id="recibo-escolhido" hidden>
+          <div class="cartao recibo-doc">
+            <div class="recibo-doc__dados">
+              <p class="salvos__titulo"><span class="salvos__tipo" id="recibo-doc-numero"></span><span id="recibo-doc-cliente"></span></p>
+              <p class="salvos__info" id="recibo-doc-info"></p>
+            </div>
+            <div class="recibo-doc__acoes">
+              <button type="button" class="btn btn--linha" id="recibo-trocar">Trocar documento</button>
+              <button type="button" class="link-botao" id="recibo-ver-gerador" data-papeis="vendedor">Ver no gerador</button>
+            </div>
+          </div>
+          <!-- Recibo avulso: dados do cliente (vão para os campos do gerador) -->
+          <section class="bloco recibo-cliente" id="recibo-cliente" hidden>
+            <h2>Cliente</h2>
+            <div class="grade grade--4">
+              <label class="col-2">Nome do cliente<input id="recibo-cli-nome" data-espelho="cliente" autocomplete="off"></label>
+              <label>CPF/CNPJ (opcional)<input id="recibo-cli-doc" data-espelho="documento" inputmode="numeric" autocomplete="off"></label>
+              <label>Cidade (opcional)<input id="recibo-cli-cidade" data-espelho="cidade" autocomplete="off"></label>
+              <label class="col-2">Endereço (opcional)<input id="recibo-cli-endereco" data-espelho="endereco" autocomplete="off"></label>
+              <label>Bairro (opcional)<input id="recibo-cli-bairro" data-espelho="bairro" autocomplete="off"></label>
+            </div>
+          </section>
+          <!-- Recibo do documento escolhido. Os campos têm form="orc": continuam sendo do formulário do gerador
+               (salvam junto no documento), mas ficam nesta tela. Campos vazios = preenchidos sozinhos (veja o texto cinza) -->
+          <section class="bloco recibo" id="bloco-recibo">
+            <div class="bloco__titulo">
+              <h2>Recibo</h2>
+              <span class="dica">Entrada, quitação ou valor total. Usa o cliente e o total do documento escolhido.</span>
+            </div>
+            <!-- Recibos já baixados deste documento: ficam guardados nele (campo "recibos") e entram no Financeiro do painel -->
+            <div class="recibo__registro" id="recibos-registrados" hidden>
+              <p class="recibo__saldo" id="recibos-saldo"></p>
+              <ul class="recibo__lista" id="lista-recibos"></ul>
+            </div>
+            <input type="hidden" form="orc" name="recibos">
+            <div class="grade grade--4">
+              <label>Pagamento
+                <select form="orc" name="reciboParte">
+                  <option value="total">Valor total</option>
+                  <option value="entrada">Entrada (sinal)</option>
+                  <option value="restante">Restante (quitação)</option>
+                </select>
+              </label>
+              <label>Valor recebido (R$)<input form="orc" name="reciboValor" inputmode="decimal" placeholder="0,00"></label>
+              <label>Forma de pagamento
+                <select form="orc" name="reciboForma">
+                  <option>Pix</option>
+                  <option>Dinheiro</option>
+                  <option>Cartão de crédito</option>
+                  <option>Cartão de débito</option>
+                  <option>Transferência</option>
+                  <option>Boleto</option>
+                  <option value="">Não informar</option>
+                </select>
+              </label>
+              <label>Data (vazio = hoje)<input type="date" form="orc" name="reciboData"></label>
+            </div>
+            <!-- Cartão de crédito: parcelas e taxa da máquina. A taxa só desconta no Financeiro e no EddFinança;
+                 o recibo do cliente sai com o valor cheio. As opções vêm do TAXAS_CARTAO (js/orcamento.js) -->
+            <div class="recibo__cartao" id="recibo-cartao" hidden>
+              <label>Parcelas no cartão<select form="orc" name="reciboParcelas"></select></label>
+              <p class="dica recibo__taxa" id="dica-taxa"></p>
+            </div>
+            <div class="grade grade--4">
+              <label>Nº do recibo<input form="orc" name="reciboNumero" placeholder="REC"></label>
+              <label class="col-3">Referente a<input form="orc" name="reciboRef" placeholder="Ex.: serviço de manutenção de cortinas"></label>
+            </div>
+            <p class="dica" id="dica-recibo"></p>
+            <p class="erro" id="erro-recibo" role="alert" hidden></p>
+            <div class="recibo__acoes">
+              <label class="recibo__guardar"><input type="checkbox" id="recibo-guardar" checked> Guardar no documento (entra no Financeiro)</label>
+              <button type="button" class="btn btn--linha" id="guardar-recibo" title="Guarda o recebimento no documento, sem baixar o recibo em PDF">Só guardar</button>
+              <button type="button" class="btn btn--primario" id="baixar-recibo">Baixar recibo</button>
+            </div>
+            <!-- Aberto pelo "Registrar no pedido" da importação do extrato (Financeiro > Importar OFX): volta para lá -->
+            <p class="recibo__voltar" id="recibo-voltar-ofx" hidden><button type="button" class="link-botao" id="voltar-ofx">Voltar para a importação do extrato</button></p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ========== Orçamentos e pedidos salvos no servidor (cada um vê os seus; o administrador vê todos) ========== -->
+      <section class="tela" id="tela-lista" data-tela-corpo="lista" aria-labelledby="titulo-lista" hidden>
+        <div class="tela__cabeca">
+          <div>
+            <h1 id="titulo-lista">Meus orçamentos</h1>
+            <p class="dica" id="lista-resumo"></p>
+          </div>
+          <button type="button" class="btn btn--linha salvos__renumerar" id="renumerar" hidden>Reorganizar numeração</button>
+        </div>
+        <div class="cartao salvos">
+          <div class="salvos__filtros">
+            <input type="search" id="busca-orc" placeholder="Buscar por cliente, nº ou bairro" autocomplete="off">
+            <select id="filtro-tipo" aria-label="Filtrar por tipo de documento">
+              <option value="">Orçamentos e pedidos</option>
+              <option value="Orçamento">Só orçamentos</option>
+              <option value="Pedido">Só pedidos</option>
+            </select>
+            <select id="filtro-status" aria-label="Filtrar por status">
+              <option value="">Todos os status</option>
+              <option value="Orçamento">Em aberto</option>
+              <option>Aprovado</option>
+              <option>Em produção</option>
+              <option>Pronto</option>
+              <option value="Instalado">Entregue</option>
+              <option>Perdido</option>
+            </select>
+            <select id="filtro-mes" aria-label="Filtrar por mês">
+              <option value="">Todos os meses</option>
+            </select>
+            <label class="salvos__arquivados"><input type="checkbox" id="ver-arquivados"> Ver desativados</label>
+          </div>
+          <p class="erro" id="lista-msg" role="status" hidden></p>
+          <ul class="salvos__lista" id="lista-orc"></ul>
+        </div>
+      </section>
+
+      <!-- ========== Clientes (cadastro tirado dos orçamentos e pedidos salvos) ========== -->
+      <section class="tela" id="tela-clientes" data-tela-corpo="clientes" aria-labelledby="titulo-clientes" hidden>
+        <div class="tela__cabeca">
+          <div>
+            <h1 id="titulo-clientes">Clientes</h1>
+            <p class="dica" id="clientes-resumo">Todo cliente de um orçamento ou pedido salvo entra aqui.</p>
+          </div>
+        </div>
+        <div class="cartao">
+          <input type="search" id="busca-clientes" class="campo-busca" placeholder="Buscar por nome ou bairro" autocomplete="off" aria-label="Buscar cliente">
+          <p class="erro" id="clientes-msg" role="status" hidden></p>
+          <ul class="clientes" id="lista-clientes-tela"></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Só para o administrador: quem pode usar o gerador -->
+  <!-- Prévia da nota fiscal: confere e corrige antes de mandar para a Sefaz -->
+  <dialog class="acessos nota-previa" id="painel-nota">
+    <div class="acessos__topo">
+      <h2>Prévia da nota fiscal</h2>
+      <button type="button" class="acessos__fechar" id="fechar-nota" aria-label="Fechar">✕</button>
+    </div>
+    <p class="nota__aviso" id="nota-ambiente">Demonstração: a nota é de teste, não vai para a Sefaz e não tem valor fiscal.</p>
+    <h3>Cliente</h3>
+    <div class="grade grade--4">
+      <label class="col-2">Nome / Razão social<input id="nf-nome"></label>
+      <label>CPF / CNPJ<input id="nf-doc" inputmode="numeric"></label>
+      <label>E-mail (opcional)<input id="nf-email" type="email"></label>
+      <label class="col-2">Rua<input id="nf-rua"></label>
+      <label>Número<input id="nf-numero" placeholder="S/N"></label>
+      <label>Complemento<input id="nf-compl"></label>
+      <label>Bairro<input id="nf-bairro"></label>
+      <label>Cidade (CE)<input id="nf-cidade"></label>
+      <label>CEP<input id="nf-cep" inputmode="numeric" maxlength="9"></label>
+      <label>Inscrição estadual<input id="nf-ie" placeholder="Só se for empresa contribuinte"></label>
+    </div>
+    <h3>Itens</h3>
+    <div class="nota__itens" id="nf-itens"></div>
+    <div class="grade grade--4 nota__totais">
+      <label>Forma de pagamento
+        <select id="nf-pagamento">
+          <option>Pix</option>
+          <option>Dinheiro</option>
+          <option>Cartão de crédito</option>
+          <option>Cartão de débito</option>
+          <option>Transferência</option>
+          <option>Boleto</option>
+        </select>
+      </label>
+      <p><span>Produtos</span><strong id="nf-produtos">R$ 0,00</strong></p>
+      <p><span>Frete / desconto</span><strong id="nf-ajustes">R$ 0,00</strong></p>
+      <p><span>Total da nota</span><strong id="nf-total">R$ 0,00</strong></p>
+    </div>
+    <details class="nota__config">
+      <summary>Servidor da nota</summary>
+      <div class="grade grade--4">
+        <label class="col-2">Endereço do servidor<input id="nf-servidor" placeholder="https://..." autocomplete="off"></label>
+        <label>Senha da nota<input id="nf-senha" type="password" autocomplete="off"></label>
+        <button type="button" class="btn btn--linha" id="nf-testar">Testar conexão</button>
+      </div>
+      <p class="dica">Fica guardado só neste aparelho.</p>
+    </details>
+    <p class="erro" id="nf-msg" role="status" hidden></p>
+    <div class="recibo__acoes">
+      <button type="button" class="btn btn--primario" id="nf-enviar">Enviar para a Sefaz</button>
+    </div>
+  </dialog>
+
+  <!-- Cadastro fiscal: perfis com NCM e CFOP que os itens usam na nota -->
+  <dialog class="acessos nota-previa" id="painel-fiscal">
+    <div class="acessos__topo">
+      <h2>Cadastro fiscal</h2>
+      <button type="button" class="acessos__fechar" id="fechar-fiscal" aria-label="Fechar">✕</button>
+    </div>
+    <p class="dica">Cada perfil tem o NCM e o CFOP do produto. Na nota, cada item já vem com o perfil do grupo dele (cortinas, persianas, toldos) e dá para trocar na prévia. Confira os códigos com o contador.</p>
+    <div class="fiscal__lista" id="fiscal-lista"></div>
+    <p class="erro" id="fiscal-msg" role="status" hidden></p>
+    <div class="recibo__acoes nota__acoes">
+      <button type="button" class="btn btn--linha" id="fiscal-novo">Novo perfil</button>
+      <button type="button" class="btn btn--primario" id="fiscal-salvar">Salvar</button>
+    </div>
+  </dialog>
+
+  <dialog class="acessos" id="painel-acessos">
+    <div class="acessos__topo">
+      <h2>Gerenciar acessos</h2>
+      <button type="button" class="acessos__fechar" id="fechar-acessos" aria-label="Fechar">✕</button>
+    </div>
+    <p class="dica">Só entra quem estiver nesta lista. A pessoa entra com o e-mail e a senha que você definir aqui. Para trocar a senha de alguém, adicione o mesmo e-mail de novo.</p>
+    <form class="acessos__novo" id="form-acesso" novalidate>
+      <label>Nome<input name="nome" autocomplete="off" maxlength="60" placeholder="Nome da pessoa" required></label>
+      <label>Função<select name="papel" required>
+        <option value="">Escolher</option>
+        <option value="vendedor">Vendedor</option>
+        <option value="financeiro">Financeiro</option>
+        <option value="instalador">Instalador</option>
+      </select></label>
+      <label>E-mail<input type="email" name="email" autocomplete="off" required></label>
+      <label>Senha (mín. 10)<input name="senha" autocomplete="new-password" minlength="10" required></label>
+      <p class="dica acessos__funcao" id="acesso-funcao">Escolha a função para ver o que a pessoa vai enxergar.</p>
+      <button type="submit" class="btn btn--primario">Criar acesso</button>
+    </form>
+    <p class="erro" id="acessos-msg" role="status" hidden></p>
+    <ul class="acessos__lista" id="lista-acessos"></ul>
+  </dialog>
+
+  <template id="tpl-item">
+    <div class="item">
+      <!-- Topo do item: número, ambiente e modelo, e o valor (o que vai para o PDF) -->
+      <div class="item__topo">
+        <span class="item__num">1</span>
+        <span class="item__titulo">Novo item</span>
+        <!-- Mudar a posição do item na lista (a mesma ordem vai para o PDF) -->
+        <span class="item__ordem">
+          <button type="button" class="item__mover" data-mover="-1" aria-label="Subir item" title="Subir item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button type="button" class="item__mover" data-mover="1" aria-label="Descer item" title="Descer item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </span>
+        <output data-campo="total" class="item__valor" aria-label="Valor do item">R$ 0,00</output>
+      </div>
+      <!-- Peça: onde fica, qual modelo e medidas -->
+      <div class="item__peca">
+        <label class="c-amb">Ambiente<input data-campo="ambiente" placeholder="Sala"></label>
+        <label class="c-mod">Modelo<select data-campo="modelo"></select></label>
+        <label class="item__medida c-larg">Largura<input data-campo="largura" inputmode="decimal" maxlength="7" placeholder="0,00"></label>
+        <label class="item__medida c-alt">Altura<input data-campo="altura" inputmode="decimal" maxlength="7" placeholder="0,00"></label>
+        <label class="c-qtd">Qtd<input data-campo="qtd" inputmode="numeric" maxlength="3" value="1"></label>
+      </div>
+      <!-- Tecido e acabamento: aparece nos modelos com tabela de tecidos, guia (rolô) ou bandô (cortinas e persianas) -->
+      <div class="item__tecido" hidden>
+        <p class="item__tecido-titulo">Tecido e acabamento</p>
+        <div class="item__tecido-campos">
+          <label class="item__categoria c-col" hidden><span class="item__categoria-rotulo">Coleção</span><select data-campo="categoria"></select></label>
+          <label class="item__variante c-var" hidden><span class="item__variante-rotulo">Opção</span><select data-campo="variante"></select></label>
+          <label class="item__franzimento c-var" hidden>Franzimento<select data-campo="franzimento"></select></label>
+          <label class="item__cor c-cor" hidden>Cor<select data-campo="cor"></select></label>
+          <label class="item__cor-blackout c-bk" hidden>Cor do blackout<select data-campo="corBlackout"></select></label>
+        </div>
+        <div class="item__opcoes">
+          <div class="item__adicionais" hidden></div>
+          <label class="item__guia item__adicional" hidden><input type="checkbox" data-campo="guia"> Com guia</label>
+        </div>
+        <!-- Motor e controle: só na rolô com tubo R43 (opções e preços vêm do orcamento.js) -->
+        <div class="item__motor" hidden>
+          <label class="c-motor">Motor<select data-campo="motor"></select></label>
+          <label class="c-controle">Controle<select data-campo="controle"></select></label>
+        </div>
+        <!-- Bandô: um tipo por item (os botões vêm do orcamento.js), preço por metro da largura -->
+        <div class="item__bando" hidden>
+          <span class="item__bando-rotulo">Bandô <small>(por metro da largura)</small></span>
+        </div>
+      </div>
+      <input type="hidden" data-campo="adicionais">
+      <input type="hidden" data-campo="bando">
+      <!-- Preço da tabela quando o item foi feito: reabrir o orçamento depois não muda o valor -->
+      <input type="hidden" data-campo="precoBase">
+      <!-- Modelo|coleção|opção do preço guardado: se mudar, o item pega o preço de hoje -->
+      <input type="hidden" data-campo="precoChave">
+      <!-- Descrição e preço -->
+      <div class="item__fim">
+        <label class="c-desc"><span class="item__desc-rotulo">Descrição (tecido, cor, comando, instalação...)</span><input data-campo="descricao"></label>
+        <label class="c-unit">Valor unitário<input data-campo="unitario" inputmode="decimal" placeholder="automático"></label>
+        <!-- Custo do item: só para a margem (não vai no PDF). Vazio = estimado pela tabela -->
+        <label class="c-custo" data-papeis="" title="Só para a margem do orçamento. Não vai no PDF">Custo interno<input data-campo="custo" inputmode="decimal" placeholder="estimado"></label>
+      </div>
+      <div class="item__rodape">
+        <p class="item__calc" data-campo="calc"></p>
+        <button type="button" class="item__remover" aria-label="Remover item">Remover</button>
+      </div>
+    </div>
+  </template>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+  <script src="js/tabela-tecidos.js?v=8" defer></script>
+  <script src="js/amostras-tecidos.js?v=1" defer></script>
+  <!-- Painel e menu: carrega antes do gerador e só usa os dados dele depois que a página abriu -->
+  <script src="js/demo-servidor.js?v=7" defer></script>
+  <script src="js/demo-nfe.js?v=1" defer></script>
+  <script src="js/rota.js?v=1" defer></script>
+  <script src="js/painel.js?v=21" defer></script>
+  <script src="js/orcamento.js?v=66" defer></script>
+  <!-- Financeiro: dados (contas e extrato OFX), relatório do mês e a aba do painel -->
+  <!-- Relatório da Produção (PDF e planilha), chamado pelo painel -->
+  <script src="js/prod-relatorio.js?v=1" defer></script>
+  <script src="js/fin-dados.js?v=1" defer></script>
+  <script src="js/fin-relatorio.js?v=1" defer></script>
+  <script src="js/financeiro.js?v=8" defer></script>
+</body>
+</html>
