@@ -2125,7 +2125,7 @@ async function carregarAcessos() {
   listaAcessos.innerHTML = "";
   if (!r.ok) return avisoAcessos(r.erro || "Não foi possível carregar a lista.");
   if (!r.usuarios.length) {
-    listaAcessos.innerHTML = '<li class="vazio">Ninguém adicionado ainda. Só você (demo) tem acesso.</li>';
+    listaAcessos.innerHTML = '<li class="vazio">Ninguém adicionado ainda. Só os administradores têm acesso.</li>';
     return;
   }
   r.usuarios.forEach((u) => {
@@ -2225,7 +2225,7 @@ function conversaoDe(c) {
 }
 /* Conversões feitas neste aparelho. Enquanto o servidor não guarda o orçamento de origem na lista,
    o painel deste aparelho já conta o pedido como convertido. */
-const CHAVE_CONVERSOES = "edd-orcamento-conversoes";
+const CHAVE_CONVERSOES = "cerinstala-demo-orcamento-conversoes";
 function lerConversoes() {
   try { return JSON.parse(localStorage.getItem(CHAVE_CONVERSOES)) || {}; } catch (e) { return {}; }
 }
