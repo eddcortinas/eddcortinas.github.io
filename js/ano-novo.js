@@ -102,27 +102,23 @@
   }
 
   /* ---------- Repete o desenho enquanto o elemento aparece na tela ---------- */
-  function animar(tela, desenhar, parado) {
+  function animar(tela, desenhar, desenharSuave) {
     let quadro = 0, anterior = 0, visivel = true;
     const passo = (agora) => {
       const dt = Math.min(Math.max(agora - anterior, 0) / 1000, 0.05);
       anterior = agora;
       tela.ctx.clearRect(0, 0, tela.largura, tela.altura);
-      desenhar(dt);
+      (semMovimento.matches ? desenharSuave : desenhar)(dt);
       quadro = requestAnimationFrame(passo);
     };
     const ligarOuDesligar = () => {
       cancelAnimationFrame(quadro);
       tela.ctx.clearRect(0, 0, tela.largura, tela.altura);
-      if (semMovimento.matches) return parado();
-      if (!visivel) return;
+      if (!visivel || (semMovimento.matches && !desenharSuave)) return;
       anterior = performance.now();
       quadro = requestAnimationFrame(passo);
     };
-    new ResizeObserver(() => {
-      tela.ajustar();
-      if (semMovimento.matches) ligarOuDesligar();
-    }).observe(tela.canvas);
+    new ResizeObserver(tela.ajustar).observe(tela.canvas);
     new IntersectionObserver(([e]) => {
       if (e.isIntersecting === visivel) return;
       visivel = e.isIntersecting;
@@ -134,43 +130,65 @@
 
   /* ---------- Fogos de artifício ---------- */
   function soltarFogos(hero) {
-    const CORES = ["#FFC84A", "#FFE9B0", "#F7893A", "#8FB4FF", "#FF7D8A"];
+    const CORES = ["#FFC84A", "#FFB02E", "#FF8A3D", "#7FB0FF", "#FF6B8B", "#7CF0C0"];
     const QUEDA = 42; // gravidade, em px por segundo²
-    let foguetes = [], fagulhas = [], espera = 0;
-    const tela = criarTela("ano-novo-fogos", hero, () => { foguetes = []; fagulhas = []; espera = 0; });
+    let foguetes = [], explosoes = [], espera = 0;
+    const tela = criarTela("ano-novo-fogos", hero, () => { foguetes = []; explosoes = []; espera = 0; });
     const { ctx } = tela;
+    const celular = () => tela.largura <= 860;
 
-    function estourar(x, y, cor) {
-      const alcance = Math.min(190, Math.max(105, tela.largura * 0.13)) * sorteio(0.75, 1.1);
-      const total = tela.largura < 700 ? 44 : 64;
-      for (let i = 0; i < total; i++) {
+    // No celular estouram no céu aberto acima do texto; no computador, quase todos nos vãos ao redor do texto e da foto
+    function sortearLugar() {
+      if (celular()) return [sorteio(0.15, 0.85) * tela.largura, sorteio(125, 185)];
+      const faixa = umDe([[0.02, 0.12], [0.45, 0.54], [0.89, 0.98], [0.02, 0.54]]);
+      return [sorteio(...faixa) * tela.largura, sorteio(130, Math.min(tela.altura * 0.45, 360))];
+    }
+
+    function criarExplosao(x, y, cor) {
+      const alcance = Math.min(200, Math.max(120, tela.largura * 0.14)) * sorteio(0.8, 1.1);
+      const total = celular() ? 48 : 68;
+      const fagulhas = Array.from({ length: total }, (_, i) => {
         const angulo = (i / total) * 6.2832 + sorteio(-0.05, 0.05);
         const forca = alcance * (i % 2 ? sorteio(0.9, 1) : sorteio(0.45, 0.7));
-        fagulhas.push({
-          x, y, vx: Math.cos(angulo) * forca, vy: Math.sin(angulo) * forca,
-          cor: i % 2 ? cor : "#FFF3D6", idade: 0, vida: sorteio(1.5, 2.2),
-        });
-      }
+        return { vx: Math.cos(angulo) * forca, vy: Math.sin(angulo) * forca, cor: i % 2 ? cor : "#FFF3D6", vida: sorteio(1.5, 2.1) };
+      });
+      return { x, y, cor, alcance, fagulhas, idade: 0 };
     }
 
     // Posição da fagulha: abre rápido, freia e cai devagar
-    const onde = (f, t) => {
+    const onde = (e, f, t) => {
       const abertura = 1 - Math.exp(-2.6 * t);
-      return [f.x + f.vx * abertura, f.y + f.vy * abertura + (QUEDA * t * t) / 2];
+      return [e.x + f.vx * abertura, e.y + f.vy * abertura + (QUEDA * t * t) / 2];
     };
 
-    function desenharFagulhas() {
-      const forca = tela.largura > 860 ? 0.85 : 0.6; // no celular ficam atrás do texto: mais suaves
+    function desenharExplosao(e, idade, forca = 1) {
+      // Clarão no centro, só no começo
+      const clarao = Math.max(0, 1 - idade / 0.45) * forca;
+      if (clarao > 0) {
+        const raio = e.alcance * 0.75;
+        const luz = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, raio);
+        luz.addColorStop(0, "#FFF6DC");
+        luz.addColorStop(0.25, e.cor);
+        luz.addColorStop(1, "rgba(7, 19, 56, 0)");
+        ctx.globalAlpha = clarao * 0.7;
+        ctx.fillStyle = luz;
+        ctx.fillRect(e.x - raio, e.y - raio, raio * 2, raio * 2);
+      }
       ctx.lineCap = "round";
-      for (const f of fagulhas) {
-        const resto = 1 - f.idade / f.vida;
-        ctx.globalAlpha = Math.min(1, resto * 1.5) * forca;
-        ctx.strokeStyle = f.cor;
-        ctx.lineWidth = 0.8 + resto * 1.4;
+      for (const f of e.fagulhas) {
+        const resto = 1 - idade / f.vida;
+        if (resto <= 0) continue;
+        const [x, y] = onde(e, f, idade);
+        ctx.globalAlpha = Math.min(1, resto * 2) * forca;
+        ctx.strokeStyle = ctx.fillStyle = f.cor;
+        ctx.lineWidth = 1 + resto * 1.6;
         ctx.beginPath();
-        ctx.moveTo(...onde(f, Math.max(0, f.idade - 0.16)));
-        ctx.lineTo(...onde(f, f.idade));
+        ctx.moveTo(...onde(e, f, Math.max(0, idade - 0.22)));
+        ctx.lineTo(x, y);
         ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, 1 + resto * 1.5, 0, 6.2832);
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
@@ -178,46 +196,46 @@
     function desenhar(dt) {
       espera -= dt;
       if (espera <= 0) {
-        const y = tela.altura - 60;
-        const alvo = sorteio(110, Math.min(tela.altura * 0.45, 360));
-        // No computador, quase todos estouram nos vãos ao redor do texto e da foto
-        const faixa = tela.largura > 860 ? umDe([[0.02, 0.12], [0.45, 0.54], [0.89, 0.98], [0.02, 0.54]]) : [0.05, 0.95];
-        foguetes.push({ x: sorteio(...faixa) * tela.largura, y, alvo, cor: umDe(CORES) });
-        espera = tela.largura < 700 ? sorteio(1.1, 2) : sorteio(0.6, 1.3);
+        const [x, alvo] = sortearLugar();
+        // No celular o topo é comprido: o foguete sai de perto para não demorar a estourar
+        foguetes.push({ x, y: Math.min(tela.altura - 60, alvo + 420), alvo, cor: umDe(CORES) });
+        espera = celular() ? sorteio(0.8, 1.3) : sorteio(0.6, 1.2);
       }
       ctx.lineCap = "round";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       foguetes = foguetes.filter((r) => {
-        r.y -= Math.max(130, (r.y - r.alvo) * 2.2) * dt;
+        r.y -= Math.max(160, (r.y - r.alvo) * 2.4) * dt;
         if (r.y <= r.alvo) {
-          estourar(r.x, r.y, r.cor);
+          explosoes.push(criarExplosao(r.x, r.y, r.cor));
           return false;
         }
-        const rastro = ctx.createLinearGradient(0, r.y, 0, r.y + 34);
+        const rastro = ctx.createLinearGradient(0, r.y, 0, r.y + 40);
         rastro.addColorStop(0, "#FFE9B0");
         rastro.addColorStop(1, "rgba(255, 200, 74, 0)");
         ctx.strokeStyle = rastro;
         ctx.beginPath();
         ctx.moveTo(r.x, r.y);
-        ctx.lineTo(r.x, r.y + 34);
+        ctx.lineTo(r.x, r.y + 40);
         ctx.stroke();
         return true;
       });
-      fagulhas = fagulhas.filter((f) => (f.idade += dt) < f.vida);
-      desenharFagulhas();
+      explosoes = explosoes.filter((e) => (e.idade += dt) < 2.1);
+      explosoes.forEach((e) => desenharExplosao(e, e.idade));
     }
 
-    // Quem pediu menos movimento no aparelho vê os fogos parados no céu
-    function parado() {
-      foguetes = [];
-      fagulhas = [];
-      [[0.07, 190], [0.46, 150], [0.94, 230]].forEach(([x, y], i) => estourar(x * tela.largura, y, CORES[i]));
-      fagulhas.forEach((f) => { f.idade = 0.7; });
-      desenharFagulhas();
-      fagulhas = [];
+    // Quem ligou "Reduzir movimento" no aparelho vê os fogos acenderem e apagarem, sem nada voando
+    function desenharSuave(dt) {
+      const DURACAO = 3.2;
+      espera -= dt;
+      if (espera <= 0) {
+        explosoes.push(criarExplosao(...sortearLugar(), umDe(CORES)));
+        espera = 1.6;
+      }
+      explosoes = explosoes.filter((e) => (e.idade += dt) < DURACAO);
+      explosoes.forEach((e) => desenharExplosao(e, 0.5, Math.sin((e.idade / DURACAO) * Math.PI)));
     }
 
-    animar(tela, desenhar, parado);
+    animar(tela, desenhar, desenharSuave);
   }
 
   /* ---------- Confete dourado caindo ---------- */
@@ -253,7 +271,7 @@
       }
     }
 
-    animar(tela, desenhar, () => {});
+    animar(tela, desenhar);
   }
 
   document.addEventListener("DOMContentLoaded", () => {

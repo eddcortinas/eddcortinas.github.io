@@ -79,8 +79,9 @@
 .ano-novo-chao__frente { fill: var(--areia); }
 
 @media (max-width: 860px) {
-  .ano-novo .hero:not(.hero--modelo) { padding-top: calc(var(--header-h) + 56px); padding-bottom: 130px; }
+  .ano-novo .hero:not(.hero--modelo) { padding-top: calc(var(--header-h) + 140px); padding-bottom: 130px; }
   .ano-novo-chao { height: 110px; }
+  .ano-novo-saudacao { font-size: clamp(.95rem, 4.5vw, 1.4rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {
