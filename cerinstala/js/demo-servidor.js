@@ -2,15 +2,12 @@
    C&R Serviços em Cortinas — "servidor" de mentira, dentro do navegador
    Faz o papel do servidor de acessos da versão de verdade (as mesmas rotas e respostas),
    mas guarda tudo neste aparelho (localStorage). Nada sai do navegador.
-   Na primeira visita entra com dados de exemplo (clientes, orçamentos, pedidos, recibos e
-   contas a pagar e a receber), sempre com datas perto de hoje, para o painel e o Financeiro
-   terem números para mostrar. Para voltar aos dados de exemplo: abra a página com ?reiniciar
-   no endereço (ex.: .../orcamento.html?reiniciar).
+   Começa vazio, para a C&R cadastrar os clientes, orçamentos e contas dela.
    Login da demonstração: demo / demo (administrador). Os outros administradores estão em ADMINS, logo abaixo.
    ========================================================= */
 (() => {
   const CHAVE = "cerinstala-demo-servidor";
-  const VERSAO_DADOS = 6;
+  const VERSAO_DADOS = 7; // 7 = sem os dados de exemplo que vieram na cópia do sistema
   const ADMIN = { usuario: "demo", senha: "demo" };
   // Administradores da C&R nesta prévia. Este arquivo é público: aqui fica só o código gerado da senha (PBKDF2),
   // nunca a senha escrita. Não é proteção de servidor: os dados ficam no aparelho de quem usa.
@@ -28,134 +25,11 @@
   }
   const adminDe = (u) => ADMINS.find((a) => a.usuario === u);
 
-  // ?reiniciar no endereço: apaga tudo da demonstração neste aparelho e volta aos dados de exemplo
-  if (/[?&]reiniciar\b/.test(location.search)) {
-    try {
-      [localStorage, sessionStorage].forEach((s) => Object.keys(s).filter((k) => k.startsWith("cerinstala-")).forEach((k) => s.removeItem(k)));
-    } catch (e) {}
-    history.replaceState(null, "", location.pathname + location.hash);
-  }
-
   /* ---------- Datas perto de hoje ---------- */
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const HOJE = new Date();
   HOJE.setHours(12, 0, 0, 0);
-  const diasAtras = (n) => { const d = new Date(HOJE); d.setDate(d.getDate() - n); return iso(d); };
-  // Dia "dia" do mês "meses" atrás (0 = este mês); dia que ainda não chegou neste mês vira hoje
-  function noMes(meses, dia, futuroPode = false) {
-    const d = new Date(HOJE.getFullYear(), HOJE.getMonth() - meses, 1, 12);
-    const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    d.setDate(Math.min(dia, ultimo));
-    return d > HOJE && !futuroPode ? iso(HOJE) : iso(d);
-  }
-  const maisDias = (data, n) => { const d = new Date(`${data}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
   const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
-
-  /* ---------- Dados de exemplo ----------
-     Clientes fictícios. Itens com o nome do modelo e da coleção (modelos.html e js/tabela-tecidos.js).
-     total = valor que o gerador calcula para esses itens (conferido no próprio gerador). */
-  const CLIENTES = [
-    ["Mariana Costa", "Meireles", "(00) 9 8111-2301"],
-    ["Rafael Albuquerque", "Centro", "(00) 9 8122-4410"],
-    ["Juliana Martins", "Messejana", "(00) 9 8133-5522"],
-    ["Pedro Henrique Lima", "Maraponga", "(00) 9 8144-6633"],
-    ["Clínica Bem Viver", "Centro", "(00) 3333-1200"],
-    ["Fernanda Rocha", "Aldeota", "(00) 9 8155-7744"],
-    ["Lucas Andrade", "Jardim América", "(00) 9 8166-8855"],
-    ["Patrícia Gomes", "Bela Vista", "(00) 9 8177-9966"],
-    ["Escritório Prado & Silva", "Centro", "(00) 3333-4500"],
-    ["Camila Ferreira", "Messejana", "(00) 9 8188-1077"],
-    ["Bruno Carvalho", "Meireles", "(00) 9 8199-2188"],
-    ["Aline Barbosa", "Aldeota", "(00) 9 8211-3299"],
-    ["Ricardo Mendes", "Bela Vista", "(00) 9 8222-4300"],
-    ["Tatiane Souza", "Jardim América", "(00) 9 8233-5411"],
-    ["Gustavo Ribeiro", "Maraponga", "(00) 9 8244-6522"],
-    ["Larissa Monteiro", "Centro", "(00) 9 8255-7633"],
-  ];
-  const IT = {
-    linhoSala: { nome: "Cortina de tecido", categoria: "Linho Nix", largura: "3,20", altura: "2,60", ambiente: "Sala" },
-    blackoutQuarto: { nome: "Cortina de tecido com blackout", categoria: "Linho Flame Irlandês", largura: "2,40", altura: "2,50", ambiente: "Quarto casal" },
-    blackoutFilho: { nome: "Cortina de tecido com blackout", categoria: "Linho Flame Irlandês", largura: "1,80", altura: "2,50", ambiente: "Quarto do filho" },
-    roloCozinha: { nome: "Cortina rolô", categoria: "Screen 5%", largura: "1,20", altura: "1,40", ambiente: "Cozinha" },
-    roloEscritorio: { nome: "Cortina rolô", categoria: "Screen 3%", largura: "1,60", altura: "1,80", ambiente: "Escritório" },
-    roloSala: { nome: "Cortina rolô", categoria: "Screen 1%", largura: "2,80", altura: "2,40", ambiente: "Sala" },
-    doubleVision: { nome: "Cortina double vision", categoria: "Double Vision 32mm", largura: "2,00", altura: "2,20", ambiente: "Varanda" },
-    romana: { nome: "Cortina romana", categoria: "Screen 5%", largura: "1,50", altura: "1,60", ambiente: "Quarto hóspedes" },
-    painel: { nome: "Cortina painel", categoria: "Screen 5%", largura: "3,00", altura: "2,60", ambiente: "Sala de estar" },
-    vertical: { nome: "Persiana vertical de PVC", largura: "2,20", altura: "1,60", ambiente: "Recepção" },
-    horizontal: { nome: "Persiana horizontal 25 mm", largura: "1,00", altura: "1,20", ambiente: "Banheiro" },
-    instalacao: { nome: "Instalação", unitario: "150,00", ambiente: "" },
-  };
-  const item = (k, qtd = 1) => ({ qtd: String(qtd), ...IT[k] });
-
-  // [meses atrás, dia, tipo, status, cliente, itens, recibos, total, convertido]
-  // convertido: pedido que nasceu como orçamento (dias antes da data do pedido)
-  // recibos: [dias depois da data do documento, parte, valor, forma, parcelas]
-  const P = "Pedido", O = "Orçamento";
-  const DOCS = [
-    // 5 meses atrás
-    [5, 4, O, "Instalado", 0, [item("linhoSala"), item("blackoutQuarto")], [[0, "entrada", 0.5, "Pix"], [14, "restante", 0.5, "Pix"]], 2442.55],
-    [5, 9, P, "Instalado", 1, [item("roloCozinha", 2), item("roloEscritorio")], [[0, "total", 1, "Cartão de crédito", 2]], 1363.31],
-    [5, 15, O, "Perdido", 2, [item("doubleVision")], [], 1797.05],
-    [5, 22, O, "Orçamento", 3, [item("vertical", 2)], [], 1647.36],
-    // 4 meses
-    [4, 3, P, "Instalado", 4, [item("vertical", 4), item("instalacao")], [[0, "entrada", 0.5, "Dinheiro"], [12, "restante", 0.5, "Pix"]], 3294.72],
-    [4, 11, O, "Instalado", 5, [item("painel")], [[0, "total", 1, "Pix"]], 1304.47],
-    [4, 18, O, "Perdido", 6, [item("romana", 2)], [], 1402.7],
-    [4, 25, P, "Instalado", 7, [item("blackoutQuarto"), item("blackoutFilho")], [[0, "entrada", 0.5, "Pix"], [14, "restante", 0.5, "Pix"]], 2191.27],
-    // 3 meses
-    [3, 2, O, "Instalado", 8, [item("roloEscritorio", 3)], [[0, "total", 1, "Cartão de crédito", 2]], 2055.97],
-    [3, 8, P, "Instalado", 9, [item("linhoSala")], [[0, "entrada", 0.5, "Dinheiro"], [12, "restante", 0.5, "Pix"]], 1190.4, 3],
-    [3, 14, O, "Orçamento", 10, [item("doubleVision", 2)], [], 3594.1],
-    [3, 20, O, "Perdido", 11, [item("horizontal", 2)], [], 728.01],
-    [3, 27, P, "Instalado", 12, [item("roloSala"), item("instalacao")], [[0, "total", 1, "Pix"]], 2132.19],
-    // 2 meses
-    [2, 5, O, "Instalado", 13, [item("blackoutQuarto")], [[0, "entrada", 0.5, "Pix"], [14, "restante", 0.5, "Pix"]], 1252.15],
-    [2, 12, P, "Instalado", 14, [item("painel"), item("roloCozinha")], [[0, "total", 1, "Cartão de crédito", 2]], 1643.46],
-    [2, 19, O, "Orçamento", 15, [item("romana")], [], 701.35],
-    [2, 26, P, "Instalado", 0, [item("vertical", 3)], [[0, "entrada", 0.5, "Dinheiro"], [12, "restante", 0.5, "Pix"]], 2471.04],
-    // Mês passado: pedidos com entrada e restante
-    [1, 3, P, "Instalado", 2, [item("linhoSala"), item("blackoutFilho")], [[0, "entrada", 0.5, "Pix"], [20, "restante", 0.5, "Pix"]], 2129.51],
-    [1, 9, O, "Aprovado", 6, [item("doubleVision"), item("roloCozinha")], [[0, "total", 1, "Cartão de crédito", 3]], 2136.04],
-    [1, 14, O, "Perdido", 3, [item("painel", 2)], [], 2608.94],
-    [1, 18, P, "Pronto", 11, [item("blackoutQuarto"), item("roloEscritorio")], [[0, "entrada", 0.5, "Pix"]], 1937.48, 3],
-    [1, 24, O, "Orçamento", 10, [item("horizontal", 3)], [], 1092.01],
-    [1, 27, P, "Em produção", 13, [item("roloSala"), item("doubleVision")], [[0, "entrada", 0.4, "Dinheiro"]], 3929.24, 3],
-    // Este mês
-    [0, 1, P, "Instalado", 8, [item("vertical", 2), item("instalacao")], [[0, "total", 1, "Pix"]], 1647.36],
-    [0, 2, O, "Aprovado", 15, [item("romana"), item("roloCozinha")], [[0, "entrada", 0.5, "Cartão de débito"]], 1040.34],
-    [0, 3, O, "Orçamento", 5, [item("linhoSala"), item("blackoutQuarto")], [], 2442.55],
-    [0, 4, P, "Em produção", 7, [item("painel"), item("blackoutFilho")], [[0, "entrada", 0.5, "Pix"]], 2243.59, 3],
-    [0, 5, O, "Orçamento", 12, [item("doubleVision", 2)], [], 3594.1],
-    [0, 6, P, "Aprovado", 1, [item("roloEscritorio", 2)], [], 1370.65],
-    [0, 7, O, "Orçamento", 9, [item("roloSala")], [], 2132.19],
-  ];
-
-  // Contas avulsas do Financeiro: [tipo, descrição, categoria, valor, vencimento, pago?, forma]
-  function contasExemplo() {
-    const c = [];
-    for (const m of [3, 2, 1, 0]) {
-      const pago = (dia) => m > 0 || noMes(m, dia, true) < iso(HOJE);
-      c.push(["pagar", "Aluguel da loja", "Aluguel", 1800, noMes(m, 5, true), pago(5), "Pix"]);
-      c.push(["pagar", "Energia", "Água, luz e internet", 285.4 + m * 12, noMes(m, 10, true), pago(10), "Boleto"]);
-      c.push(["pagar", "Internet e telefone", "Água, luz e internet", 129.9, noMes(m, 15, true), pago(15), "Débito automático"]);
-      c.push(["pagar", "Tecidos e trilhos (fornecedor)", "Fornecedores e materiais", 2350 + m * 180, noMes(m, 8, true), pago(8), "Boleto"]);
-      c.push(["pagar", "Combustível das visitas", "Transporte e combustível", 420 - m * 20, noMes(m, 20, true), pago(20), "Cartão de crédito"]);
-      c.push(["pagar", "Simples Nacional", "Impostos", 386.5 + m * 9, noMes(m, 20, true), pago(20), "Boleto"]);
-      c.push(["pagar", "Anúncios no Instagram", "Marketing", 300, noMes(m, 12, true), pago(12), "Cartão de crédito"]);
-    }
-    // Este mês: uma conta atrasada, uma que vence hoje e as próximas
-    c.push(["pagar", "Fornecedor de motores", "Fornecedores e materiais", 980, diasAtras(3), false, "Boleto"]);
-    c.push(["pagar", "Manutenção da furadeira", "Outras despesas", 160, diasAtras(0), false, "Pix"]);
-    c.push(["receber", "Manutenção de persiana (Condomínio Solar)", "Serviços e manutenção", 350, diasAtras(5), false, "Pix"]);
-    c.push(["receber", "Lavagem de cortinas (Hotel Central)", "Serviços e manutenção", 620, maisDias(iso(HOJE), 6), false, "Pix"]);
-    c.push(["receber", "Conserto de rolô (Ana Paula)", "Serviços e manutenção", 180, diasAtras(2), true, "Dinheiro"]);
-    return c.map(([tipo, descricao, categoria, valor, venc, pago, forma]) => ({
-      id: hex(6), tipo, descricao, categoria, valor: Math.round(valor * 100) / 100, venc,
-      pago, pagoEm: pago ? venc : "", forma, obs: "", origem: "", ofxId: "", banco: "",
-      criado: new Date(`${venc}T12:00:00`).toISOString(), por: ADMIN.usuario,
-    }));
-  }
 
   /* ---------- Guardado neste aparelho ---------- */
   let banco = null;
@@ -163,7 +37,8 @@
   function carregar() {
     if (banco) return banco;
     try { banco = JSON.parse(localStorage.getItem(CHAVE)); } catch (e) { banco = null; }
-    if (!banco || banco.versao !== VERSAO_DADOS) { banco = criarExemplo(); salvar(); }
+    if (!banco) { banco = criarVazio(); salvar(); }
+    else if (banco.versao !== VERSAO_DADOS) { banco = tirarExemplos(banco); salvar(); }
     return banco;
   }
 
@@ -184,23 +59,6 @@
     return base + String(maior + 1).padStart(3, "0");
   }
 
-  // Data de pronto dos pedidos na Produção: um atrasado, um para hoje, uns perto e outros com folga
-  const PRAZOS = [-3, 0, 2, 9, 5, -1, 12];
-  let prazoVez = 0;
-  function prontoExemplo(tipo, status) {
-    const naProducao = status === "Aprovado" || status === "Em produção" || (tipo === "Pedido" && status === "Orçamento");
-    return naProducao ? maisDias(iso(HOJE), PRAZOS[prazoVez++ % PRAZOS.length]) : "";
-  }
-
-  // Instalação agendada (aba Instalação da Produção): o pronto hoje de manhã, os em produção nos próximos dias
-  const INSTALACOES = [[0, "manha", "Carlos"], [1, "tarde", "Marcos"], [3, "manha", ""]];
-  let instalacaoVez = 0;
-  function instalacaoExemplo(status) {
-    if (status !== "Pronto" && status !== "Em produção") return { in: "", ip: "", im: "" };
-    const [dias, periodo, montador] = INSTALACOES[instalacaoVez++ % INSTALACOES.length];
-    return { in: maisDias(iso(HOJE), dias), ip: periodo, im: montador };
-  }
-
   function limparMontagem(m) {
     const t = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
     return {
@@ -211,49 +69,20 @@
     };
   }
 
-  function criarExemplo() {
-    prazoVez = 0;
-    instalacaoVez = 0;
-    banco = { versao: VERSAO_DADOS, docs: {}, contas: contasExemplo(), finVersao: 1, usuarios: {}, montagens: [
-      // Montagem sem pedido de exemplo (aba Instalação)
-      { id: "mexemplo1", cliente: "Patrícia Gomes", telefone: "00987650011", endereco: "Rua das Palmeiras, 45", bairro: "Centro",
-        obs: "Montar 2 persianas que a cliente já tem", instalacao: maisDias(iso(HOJE), 1), periodo: "tarde", montador: "Carlos", feita: false },
-    ] };
-    const ordenados = DOCS.map((d) => ({ d, data: noMes(d[0], d[1]) })).sort((a, b) => a.data.localeCompare(b.data));
-    ordenados.forEach(({ d: [, , tipo, status, ci, itens, recibos, total, convertido], data }, i) => {
-      const [cliente, bairro, telefone] = CLIENTES[ci];
-      const id = hex(8);
-      const numero = proximoNumero(tipo, data);
-      let somado = 0;
-      const lista = recibos.map(([dias, parte, fracao, forma, parcelas]) => {
-        const taxas = [0, 3.09, 5.79, 6.09];
-        // Restante: o que falta do total (sem sobrar centavo)
-        const valor = parte === "restante" ? Math.round((total - somado) * 100) / 100 : Math.round(total * fracao * 100) / 100;
-        somado += valor;
-        return {
-          id: hex(4), numero: numero.replace(/^(ORC|PED) /, "REC "), parte,
-          valor, data: [maisDias(data, dias), iso(HOJE)].sort()[0], forma,
-          ...(parcelas ? { parcelas, taxa: taxas[parcelas] } : {}),
-          referente: `${parte === "entrada" ? "Entrada do" : parte === "restante" ? "Restante do" : "Pagamento do"} ${tipo.toLowerCase()} ${numero}`,
-          cliente, em: new Date(`${data}T15:00:00`).toISOString(), por: ADMIN.usuario,
-        };
-      });
-      // Pedido que veio de orçamento: o orçamento é de alguns dias antes, no mês dele
-      const dataOrc = convertido ? [maisDias(data, -convertido), data.slice(0, 8) + "01"].sort()[1] : "";
-      const origem = convertido ? proximoNumero(O, dataOrc) : "";
-      const campos = {
-        tipo, numero, data, cliente, telefone, bairro, cidade: "Fortaleza", vendedor: "Ana Souza",
-        orcamentoOrigem: origem, convertidoEm: origem ? data : "",
-        validade: maisDias(data, 10), previsao: tipo === "Pedido" || status !== "Orçamento" ? maisDias(data, 15) : "",
-        recibos: lista.length ? JSON.stringify(lista) : "",
-      };
-      const atualizado = new Date(Date.now() - (ordenados.length - i) * 36e5).toISOString();
-      banco.docs[id] = {
-        dados: { campos, itens: itens.map((x) => ({ ...x })) },
-        m: { n: numero, t: tipo, c: cliente, b: bairro, v: total, s: status, d: ADMIN.usuario, a: atualizado, x: 0, dt: data, pr: prontoExemplo(tipo, status), ...instalacaoExemplo(status), oc: origem, cv: origem ? data : "" },
-      };
-    });
-    return banco;
+  const criarVazio = () => ({ versao: VERSAO_DADOS, docs: {}, contas: [], finVersao: 1, usuarios: {}, montagens: [] });
+
+  // Aparelho que já tinha aberto a prévia: tira só o que era de exemplo e deixa o que a pessoa cadastrou.
+  // O exemplo tem telefone com DDD 00 (documentos), hora cheia de criação (contas) e código "mexemplo1" (montagem).
+  function tirarExemplos(b) {
+    const docs = Object.fromEntries(Object.entries(b.docs || {}).filter(([, d]) =>
+      !(d.m.d === ADMIN.usuario && String((d.dados.campos || {}).telefone || "").startsWith("(00)"))));
+    const contas = (b.contas || []).filter((c) => !(c.por === ADMIN.usuario && /:00:00\.000Z$/.test(c.criado || "")));
+    const montagens = (b.montagens || []).filter((m) => m.id !== "mexemplo1");
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith("cerinstala-demo-rascunho")).forEach((k) =>
+        localStorage.setItem(k, localStorage.getItem(k).replace('"vendedor":"Ana Souza"', '"vendedor":""')));
+    } catch (e) {}
+    return { ...b, versao: VERSAO_DADOS, docs, contas, montagens, finVersao: (b.finVersao || 1) + 1 };
   }
 
   /* ---------- Rotas (as mesmas do servidor de verdade) ---------- */
@@ -508,7 +337,5 @@
       catch (e) { console.error(e); status = 500; dados = { erro: "Erro na demonstração. Tente de novo." }; }
       return { ...dados, ok: status >= 200 && status < 300, status };
     },
-    // Para conferir os totais dos dados de exemplo (usado só ao preparar a demonstração)
-    _exemplo: () => ({ DOCS, IT }),
   };
 })();
