@@ -2060,6 +2060,7 @@ function liberar({ adm, usuario, papel, nome }) {
   mostrarUsuario(adm, usuarioAtual, papelAtual, nome);
   abrirTelaInicial();
   iniciar();
+  window.mostrarExemplos(!!adm);
 }
 
 formLogin.addEventListener("submit", async (e) => {

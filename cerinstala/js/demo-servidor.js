@@ -284,6 +284,15 @@
       }
       return [200, { total: docs.length, pedidos: docs.filter(ehPedido).length, aplicado: !!dados.aplicar, mudancas: mudancas.map((x) => ({ id: x.id, tipo: x.tipo, cliente: x.d.m.c || "", data: x.data, de: x.antigo, para: x.novo })) }];
     }
+    // Exemplos para aprender a usar (js/exemplos.js): entram e saem só pelo botão
+    if (r === "GET /exemplos") return [200, { tem: EXEMPLOS.temNo(banco), vazio: !Object.keys(banco.docs).length && !banco.contas.length && !banco.montagens.length }];
+    if (r === "POST /exemplos" || r === "POST /exemplos/remover") {
+      if (r === "POST /exemplos/remover") EXEMPLOS.remover(banco);
+      else if (!EXEMPLOS.temNo(banco)) EXEMPLOS.carregar(banco, quem.u, proximoNumero);
+      banco.finVersao++;
+      salvar();
+      return [200, { ok: true }];
+    }
     if (r === "GET /usuarios") {
       const usuarios = Object.entries(banco.usuarios).map(([email, u]) => ({ email, ativo: u.ativo, criado: u.criado, nome: u.nome || "", papel: papelValido(u.papel) }));
       usuarios.sort((a, b) => a.email.localeCompare(b.email));
