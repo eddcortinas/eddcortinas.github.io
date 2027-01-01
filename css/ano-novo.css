@@ -1,0 +1,91 @@
+/* =========================================================
+   EDD Cortinas — decoração de Ano Novo
+   Só vale enquanto js/ano-novo.js coloca a classe "ano-novo" no <html>.
+   ========================================================= */
+
+/* ---------- Confete dourado ---------- */
+.ano-novo-confete {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 80; /* abaixo do cabeçalho e do botão de WhatsApp */
+  pointer-events: none;
+}
+
+/* ---------- Luzes ---------- */
+.ano-novo-luzes {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 40px;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity .3s;
+}
+.ano-novo-luzes svg { display: block; }
+.header.is-scrolled .ano-novo-luzes,
+.menu-aberto .ano-novo-luzes { opacity: 0; }
+.ano-novo-luzes__fio { fill: none; stroke: #7d8cb5; stroke-width: 1.6; }
+.ano-novo-luz { animation: ano-novo-pisca 3.2s ease-in-out infinite; }
+.ano-novo-luz--1 { animation-delay: -.8s; }
+.ano-novo-luz--2 { animation-delay: -1.6s; }
+.ano-novo-luz--3 { animation-delay: -2.4s; }
+.ano-novo-luz__brilho { opacity: .28; }
+@keyframes ano-novo-pisca { 50% { opacity: .6; } }
+
+/* Sobre o azul-noite o cabeçalho translúcido ficaria cinza */
+.ano-novo .header { background: var(--areia); }
+
+/* ---------- Topo da página inicial em azul-noite ---------- */
+.ano-novo .hero:not(.hero--modelo) {
+  position: relative;
+  padding-bottom: 170px;
+  color: var(--areia);
+  background: linear-gradient(180deg, var(--azul-escuro), var(--azul) 70%, #17307a);
+}
+.ano-novo .hero:not(.hero--modelo) .hero__inner { position: relative; z-index: 1; }
+.ano-novo .hero:not(.hero--modelo) .eyebrow { color: #F7A867; }
+.ano-novo .hero:not(.hero--modelo) .hero__lead { color: #d5dcee; }
+.ano-novo .hero:not(.hero--modelo) .btn--primary { background: var(--areia); color: var(--azul); }
+.ano-novo .hero:not(.hero--modelo) .btn--primary:hover { background: var(--branco); }
+.ano-novo .hero:not(.hero--modelo) .btn--outline { border-color: var(--areia); color: var(--areia); }
+.ano-novo .hero:not(.hero--modelo) .btn--outline:hover { background: var(--areia); color: var(--azul); }
+
+.ano-novo-saudacao {
+  margin-bottom: 18px;
+  font: 600 clamp(1.3rem, 2.2vw, 1.6rem)/1.2 var(--fonte-titulo);
+  color: #FFC84A;
+}
+
+/* ---------- Fogos: atrás do texto e da foto ---------- */
+.ano-novo-fogos {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- Cidade à noite ---------- */
+.ano-novo-chao {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 150px;
+  pointer-events: none;
+}
+.ano-novo-chao svg { display: block; width: 100%; height: 100%; }
+.ano-novo-chao__frente { fill: var(--areia); }
+
+@media (max-width: 860px) {
+  .ano-novo .hero:not(.hero--modelo) { padding-top: calc(var(--header-h) + 56px); padding-bottom: 130px; }
+  .ano-novo-chao { height: 110px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ano-novo-luz { animation: none; }
+}
+@media print {
+  .ano-novo-confete, .ano-novo-luzes { display: none; }
+}
