@@ -229,8 +229,9 @@ window.EXEMPLOS = (() => {
     const r = await api("POST", tem ? "/exemplos/remover" : "/exemplos", {}).catch(() => ({ ok: false }));
     if (!r.ok) return alert(r.erro || "Não deu certo. Tente de novo.");
     if (tem) {
-      // Rascunhos de orçamentos de exemplo também saem
+      // Rascunhos de orçamentos de exemplo também saem, e a lista dos salvos há pouco (senão eles voltam a aparecer)
       try {
+        localStorage.removeItem(CHAVE_RECENTES);
         Object.keys(localStorage).filter((k) => k.startsWith(CHAVE_RASCUNHO)).forEach((k) => {
           try { if (ehExemplo(JSON.parse(localStorage.getItem(k)).campos.cliente)) localStorage.removeItem(k); } catch (e) {}
         });
